@@ -242,4 +242,31 @@ describe('телефон', () => {
     await c.patch('/me/privacy', { findByPhone: 'nobody' });
     expect((await other.client.get(`/search?type=users&q=${encodeURIComponent(e164)}`)).body.users).toEqual([]);
   });
+
+  it('телефон администратора/владельца защищён жёстко: не ищется, не виден, по нему нет входа', async () => {
+    const c = new Client(app);
+    const base = { username: `adm_${Date.now().toString(36)}`, displayName: 'Админ', email: `adm${Date.now()}@example.com`, password: 'correct-horse-battery-staple' };
+    const phone = `8 (912) ${String((Date.now() + 7) % 1000).padStart(3, '0')}-33-44`;
+    const ok = await c.post('/auth/register', { ...base, phone });
+    expect(ok.status).toBe(201);
+    const e164 = ok.body.me.phone as string;
+    const id = ok.body.me.id as string;
+
+    // Пока это обычный пользователь — его находят по номеру
+    const other = await registerUser(app);
+    expect((await other.client.get(`/search?type=users&q=${encodeURIComponent(e164)}`)).body.users.map((u: { id: string }) => u.id)).toEqual([id]);
+
+    // Выдаём роль администратора (как владелец площадки)
+    app.ctx.db.run("UPDATE users SET role = 'admin', owner = 1 WHERE id = :id", { id });
+
+    // Теперь номер не находится поиском…
+    expect((await other.client.get(`/search?type=users&q=${encodeURIComponent(e164)}`)).body.users).toEqual([]);
+    // …не виден в профиле…
+    expect((await other.client.get(`/users/${id}`)).body.phone).toBeNull();
+    // …и по нему нельзя войти — ни прямым входом, ни пошаговым
+    expect((await new Client(app).post('/auth/login', { username: e164, password: base.password })).status).toBe(401);
+    expect((await new Client(app).post('/auth/flow/start', { login: e164 })).status).toBe(404);
+    // Но сам админ по-прежнему входит по имени пользователя
+    expect((await new Client(app).post('/auth/login', { username: base.username, password: base.password })).status).toBe(200);
+  });
 });

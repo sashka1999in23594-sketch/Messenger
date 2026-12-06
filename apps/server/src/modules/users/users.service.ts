@@ -24,6 +24,7 @@ import {
   emailPrefsOf,
   linksOf,
   notificationPrefsOf,
+  phoneProtected,
   privacyOf,
   statusOf,
   type UserRow,
@@ -131,7 +132,10 @@ export class UsersService {
       status: isBlockedBy ? null : statusOf(u),
       links: isBlockedBy ? [] : linksOf(u),
       pinnedPostId: isBlockedBy ? null : u.pinned_post_id,
-      phone: u.phone && (viewerId === u.id || (!isBlockedBy && this.policy.audienceAllows(privacyOf(u).showPhone, u.id, viewerId))) ? u.phone : null,
+      phone:
+        u.phone && (viewerId === u.id || (!phoneProtected(u) && !isBlockedBy && this.policy.audienceAllows(privacyOf(u).showPhone, u.id, viewerId)))
+          ? u.phone
+          : null,
       mutualFollowers: viewerId === u.id ? { count: 0, sample: [] } : this.mutualFollowers(viewerId, u.id),
       subscribed: !!this.db.get('SELECT 1 FROM post_subscriptions WHERE user_id = :v AND author_id = :u', { v: viewerId, u: u.id }),
       closeFriend: !!this.db.get('SELECT 1 FROM close_friends WHERE owner_id = :v AND friend_id = :u', { v: viewerId, u: u.id }),
