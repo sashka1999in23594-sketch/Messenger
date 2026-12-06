@@ -19,7 +19,9 @@ import { FlowStore, waitText, type FlowRow } from './flow-store.js';
 import type { SecurityLog } from './security-log.js';
 
 const SEND_WINDOW_MS = 30 * 60_000;
-const SENDS_PER_WINDOW = 2;
+// Код подтверждения почты можно запрашивать повторно (раз в минуту); потолок за
+// полчаса защищает чужой ящик от «бомбёжки», но не мешает дождаться письма.
+const SENDS_PER_WINDOW = 10;
 
 export class SignupService {
   constructor(
@@ -63,8 +65,7 @@ export class SignupService {
   async resend(token: string): Promise<SignupState> {
     const row = this.store.get(token, 'signup');
     if (row.step !== 'email_code') throw badRequest('Почта уже подтверждена');
-    if (row.resent >= 1) throw new AppError(429, ErrorCode.RateLimited, 'Код уже отправлялся повторно');
-    const wait = row.sent_at ? Math.ceil((row.sent_at + 30_000 - Date.now()) / 1000) : 0;
+    const wait = this.store.resendIn(row) ?? 0;
     if (wait > 0) throw new AppError(429, ErrorCode.RateLimited, `Отправить снова можно через ${wait} с`, undefined, wait);
     await this.sendCode(row);
     this.store.markResent(row);

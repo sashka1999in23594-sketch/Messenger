@@ -38,7 +38,9 @@ import type { SecurityLog } from './security-log.js';
 import { maskIp, type SessionService } from './sessions.js';
 
 const SEND_WINDOW_MS = 30 * 60_000;
-const SENDS_PER_WINDOW = 2;
+// Повторять код можно многократно (раз в минуту). Потолок за полчаса защищает
+// только от «бомбёжки» почты, но не мешает дождаться письма.
+const SENDS_PER_WINDOW = 10;
 const ACCOUNT_SENDS_PER_WINDOW = 5;
 const RESET_WINDOW_MS = 60 * 60_000;
 const RESETS_PER_WINDOW = 4;
@@ -148,19 +150,17 @@ export class AuthFlowService {
   async resend(token: string, to: 'all' | 'account', meta: RequestMeta): Promise<AuthFlowState> {
     const row = this.store.get(token, 'login');
     const user = this.flowUser(row);
-    const wait = row.sent_at ? Math.ceil((row.sent_at + 30_000 - Date.now()) / 1000) : 0;
+    const wait = this.store.resendIn(row) ?? 0;
     if (wait > 0) throw new AppError(429, ErrorCode.RateLimited, `Отправить снова можно через ${wait} с`, undefined, wait);
 
     if (row.step === 'code') {
       if (to === 'account') return this.state(token, row.id, user, await this.sendLoginCode(row, user, meta, 'account'));
-      if (row.resent >= 1) throw new AppError(429, ErrorCode.RateLimited, 'Код уже отправлялся повторно');
       const delivery = await this.sendLoginCode(row, user, meta, 'all');
       if (delivery !== NOTHING) this.store.markResent(row);
       return this.state(token, row.id, user, delivery);
     }
     if (row.step === 'reset_codes') {
       if (to === 'account') throw badRequest('Для сброса пароля нужны оба кода');
-      if (row.resent >= 1) throw new AppError(429, ErrorCode.RateLimited, 'Коды уже отправлялись повторно');
       const delivery = await this.sendResetCodes(row, user, meta);
       this.store.markResent(row);
       return this.state(token, row.id, user, delivery);

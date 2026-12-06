@@ -16,8 +16,10 @@ const FLOW_TTL_MS = 30 * 60_000;
 /** Код действует 10 минут и допускает 5 ошибок */
 export const CODE_TTL_MS = 10 * 60_000;
 const CODE_ATTEMPTS = 5;
-/** Повторная отправка — не раньше чем через 30 секунд */
+/** Первый повтор — через 30 секунд */
 export const RESEND_AFTER_MS = 30_000;
+/** Каждый следующий повтор — через минуту */
+export const RESEND_NEXT_MS = 60_000;
 
 export interface FlowRow {
   id: string;
@@ -145,11 +147,14 @@ export class FlowStore {
     return Math.max(0, CODE_ATTEMPTS - row.code_attempts - 1);
   }
 
-  /** Через сколько секунд можно отправить код снова (null — повтор уже использован). */
+  /**
+   * Через сколько секунд можно отправить код снова. Повторять можно сколько угодно
+   * раз: первый повтор — через 30 секунд, каждый следующий — через минуту.
+   */
   resendIn(row: FlowRow): number | null {
-    if (row.resent >= 1) return null;
     if (!row.sent_at) return 0;
-    return Math.max(0, Math.ceil((row.sent_at + RESEND_AFTER_MS - Date.now()) / 1000));
+    const cooldown = row.resent >= 1 ? RESEND_NEXT_MS : RESEND_AFTER_MS;
+    return Math.max(0, Math.ceil((row.sent_at + cooldown - Date.now()) / 1000));
   }
 
   // ─── Лимиты отправки ──────────────────────────────────────────────────────
