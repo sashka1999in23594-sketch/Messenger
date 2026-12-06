@@ -21,6 +21,8 @@ export class ApiError extends Error {
 
 const CSRF_COOKIE = 'omni_csrf';
 
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
 function readCookie(name: string): string | undefined {
   return document.cookie
     .split('; ')
@@ -50,7 +52,7 @@ async function toError(res: Response): Promise<ApiError> {
   return new ApiError(res.status, code, body?.error?.message ?? ERROR_MESSAGES[code as ErrorCode] ?? 'Ошибка', body?.error?.fields, body?.error?.retryAfter);
 }
 
-export async function request<T>(method: string, path: string, body?: unknown, retried = false): Promise<T> {
+export async function request<T>(method: string, path: string, body?: unknown, retried = false, rlTries = 0): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (method !== 'GET') {
@@ -74,7 +76,15 @@ export async function request<T>(method: string, path: string, body?: unknown, r
     // Токен CSRF устарел (например, после входа в другой вкладке) — обновляем и повторяем один раз
     if (err.code === 'CSRF_FAILED' && !retried) {
       await refreshCsrf();
-      return request<T>(method, path, body, true);
+      return request<T>(method, path, body, true, rlTries);
+    }
+    // Сервер «просыпается» или пришло много запросов сразу (429): для безопасных
+    // чтений (GET) тихо ждём и повторяем — вкладка догружается сама, а не падает
+    // с ошибкой. Изменяющие запросы (POST/PUT/…) никогда не повторяем автоматически.
+    if (err.status === 429 && method === 'GET' && rlTries < 3) {
+      const wait = Math.min((err.retryAfter ?? 0) * 1000, 4000) || 400 * (rlTries + 1);
+      await sleep(wait);
+      return request<T>(method, path, body, retried, rlTries + 1);
     }
     if (err.status === 401 && !path.startsWith('/auth/')) unauthorizedListeners.forEach((fn) => fn());
     throw err;
