@@ -598,9 +598,6 @@ export function ChatList({
         )}
         <LoadMore hasMore={!!list.hasNextPage} loading={list.isFetchingNextPage} onLoad={() => void list.fetchNextPage()} />
       </div>
-      <Link to={createPath} className="chat-fab" aria-label={channels ? 'Создать канал' : 'Новый чат'} title={channels ? 'Создать канал' : 'Новый чат'}>
-        <SquarePen size={24} />
-      </Link>
       <Menu
         anchor={headMenu.anchor}
         onClose={headMenu.close}
