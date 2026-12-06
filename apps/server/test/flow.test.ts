@@ -21,8 +21,8 @@ const lastSystem = (userId: string) =>
     'SELECT text FROM messages WHERE chat_id = :c AND sender_id = :s ORDER BY seq DESC LIMIT 1',
     { c: app.ctx.services.system.chatId(userId), s: SYSTEM_USER_ID },
   ) ?? '';
-/** Попытку можно «состарить», чтобы проверить паузу перед повторной отправкой. */
-const ageFlow = () => app.ctx.db.run('UPDATE auth_flows SET sent_at = sent_at - 31000');
+/** Попытку можно «состарить» на N секунд, чтобы проверить паузу перед повторной отправкой. */
+const ageFlow = (sec = 31) => app.ctx.db.run('UPDATE auth_flows SET sent_at = sent_at - :ms', { ms: sec * 1000 });
 
 async function userWithEmail() {
   const r = await registerUser(app);
@@ -77,32 +77,36 @@ describe('пошаговый вход', () => {
     expect(r.body.step).toBe('code');
   });
 
-  it('«Отправить снова» — один раз через 30 с; лимит 2 кода за 30 минут, дальше только в аккаунт', async () => {
+  it('«Отправить снова» — повторно: первый код через 30 с, дальше раз в минуту', async () => {
     const { user, email } = await userWithEmail();
     const c = new Client(app);
     const start = await c.post('/auth/flow/start', { login: email });
     expect(start.body.resendIn).toBeGreaterThan(25);
 
-    const early = await c.post('/auth/flow/resend', { flow: start.body.flow });
-    expect(early.status).toBe(429);
-    ageFlow();
-    const again = await c.post('/auth/flow/resend', { flow: start.body.flow });
-    expect(again.body).toMatchObject({ emailSent: true, resendIn: null, limited: true });
-    ageFlow();
+    // Слишком рано — пауза ещё не вышла
     expect((await c.post('/auth/flow/resend', { flow: start.body.flow })).status).toBe(429);
 
-    // Новая попытка в течение 30 минут: на почту больше не отправляем
-    const mailsBefore = app.ctx.services.mail.outbox.filter((m) => m.to === email).length;
-    const next = await new Client(app).post('/auth/flow/start', { login: email });
-    expect(next.body).toMatchObject({ emailSent: false, limited: true });
-    expect(next.body.limitResetIn).toBeGreaterThan(0);
+    // Первый повтор — через 30 секунд; следующая пауза уже минута
+    ageFlow(31);
+    const first = await c.post('/auth/flow/resend', { flow: start.body.flow });
+    expect(first.body).toMatchObject({ emailSent: true, limited: false });
+    expect(first.body.resendIn).toBeGreaterThan(50);
 
-    // «Отправить только в аккаунт» — код приходит в чат Sunnet, письма нет
-    const onlyAccount = await new Client(app).post('/auth/flow/resend', { flow: next.body.flow, to: 'account' });
-    expect(onlyAccount.body).toMatchObject({ accountSent: true, emailSent: false });
-    expect(app.ctx.services.mail.outbox.filter((m) => m.to === email).length).toBe(mailsBefore);
+    // Через полминуты ещё рано (нужна минута)…
+    ageFlow(31);
+    expect((await c.post('/auth/flow/resend', { flow: start.body.flow })).status).toBe(429);
+
+    // …а раз в минуту код можно просить ещё и ещё — не только дважды, как раньше
+    for (let i = 0; i < 3; i++) {
+      ageFlow(61);
+      const again = await c.post('/auth/flow/resend', { flow: start.body.flow });
+      expect(again.body).toMatchObject({ emailSent: true, limited: false });
+      expect(again.body.resendIn).toBeGreaterThan(50);
+    }
+
+    // Последний код по-прежнему доводит до шага пароля
     const code = codeOf(lastSystem(user.id));
-    expect((await new Client(app).post('/auth/flow/code', { flow: next.body.flow, code })).body.step).toBe('password');
+    expect((await c.post('/auth/flow/code', { flow: start.body.flow, code })).body.step).toBe('password');
   });
 
   it('«Забыли пароль?»: два кода (почта + чат Sunnet) → новый пароль, повтор и подсказка', async () => {
