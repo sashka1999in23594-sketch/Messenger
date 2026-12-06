@@ -5,12 +5,14 @@
  */
 import { openWeb } from '../apps/openWeb';
 import { useRef, useState, type CSSProperties } from 'react';
-import { Pin, ShieldCheck, FileArchive, FileText, Film, Folder, Globe, Image as ImageIcon, Music, PenLine, Sparkles, Trash2, ExternalLink, FolderOpen } from 'lucide-react';
+import { Info, Pin, ShieldCheck, FileArchive, FileText, Film, Folder, Globe, Image as ImageIcon, Music, PenLine, Sparkles, Trash2, ExternalLink, FolderOpen } from 'lucide-react';
 import { DeskMenu, useDeskMenu } from './DeskMenu';
 import { openMaximized, openPath } from './fx';
 import { MENUBAR_H } from './geometry';
 import { isInternal, moveItem, openItemUrl, renameItem, trashItem, useDeskItems, type DeskItem } from './cloud';
 import { pinToDock, runAsAdmin, useDeskPrefs } from './deskPrefs';
+import { Modal } from '../../shared/ui/Modal';
+import { fileSize } from '../../shared/lib/format';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../shared/api/client';
 import { Camera, Mic, Monitor } from 'lucide-react';
@@ -87,6 +89,7 @@ export function DeskIcons() {
   const start = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const menu = useDeskMenu();
   const [menuFor, setMenuFor] = useState<DeskItem | null>(null);
+  const [info, setInfo] = useState<DeskItem | null>(null);
 
   const open = (item: DeskItem) => {
     if (item.kind === 'folder') return void openPath(`/cloud/${item.id}`);
@@ -202,12 +205,52 @@ export function DeskIcons() {
                 isInternal(menuFor) && { label: 'Закрепить на панели задач', icon: <Pin size={18} />, onClick: () => void pinToDock(menuFor) },
                 'separator',
                 { label: 'Переименовать', icon: <PenLine size={18} />, hint: 'F2', onClick: () => setEditing(menuFor.id) },
+                { label: 'Информация', icon: <Info size={18} />, onClick: () => setInfo(menuFor) },
                 { label: 'В корзину', icon: <Trash2 size={18} />, hint: 'Delete', danger: true, onClick: () => void trashItem(menuFor) },
               ]
             : []
         }
       />
+      <DeskItemInfo item={info} onClose={() => setInfo(null)} />
     </div>
+  );
+}
+
+const KIND_LABEL: Record<DeskItem['kind'], string> = { folder: 'Папка', file: 'Файл', project: 'Проект', link: 'Ярлык' };
+
+function fmtClock(sec: number): string {
+  const s = Math.max(0, Math.round(sec));
+  const m = Math.floor(s / 60);
+  return `${m}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/** Окно свойств значка — как «Информация» в Windows: имя, тип, размер, параметры медиа, дата. */
+function DeskItemInfo({ item, onClose }: { item: DeskItem | null; onClose: () => void }) {
+  const m = item?.media ?? null;
+  const rows: [string, string][] = [];
+  if (item) {
+    rows.push(['Имя', item.name]);
+    rows.push(['Тип', m ? `${KIND_LABEL[item.kind]} · ${m.mime}` : KIND_LABEL[item.kind]]);
+    if (m?.size) rows.push(['Размер', fileSize(m.size)]);
+    if (m?.width && m?.height) rows.push(['Разрешение', `${m.width}×${m.height}`]);
+    if (m?.durationSec) rows.push(['Длительность', fmtClock(m.durationSec)]);
+    if (item.kind === 'link' && item.url) rows.push(['Адрес', item.url]);
+    rows.push(['Изменён', new Date(item.updatedAt).toLocaleString('ru-RU')]);
+    rows.push(['Идентификатор', item.id]);
+  }
+  return (
+    <Modal open={!!item} onClose={onClose} title={item ? `Свойства — ${item.name}` : 'Свойства'}>
+      <dl style={{ display: 'grid', gap: 10, margin: 0 }}>
+        {rows.map(([k, v]) => (
+          <div key={k} style={{ display: 'grid', gridTemplateColumns: '132px 1fr', gap: 12, alignItems: 'baseline' }}>
+            <dt className="muted" style={{ fontSize: 13 }}>
+              {k}
+            </dt>
+            <dd style={{ margin: 0, wordBreak: 'break-word' }}>{v}</dd>
+          </div>
+        ))}
+      </dl>
+    </Modal>
   );
 }
 
