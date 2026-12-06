@@ -83,6 +83,25 @@ export function AdminConsole() {
     return hit ? hit.name.slice(m[1]!.length) + '(' : '';
   }, [value, list]);
 
+  // Живой список команд под курсором: Tab/↓↑ — перебор, Enter — вставить, Esc — закрыть.
+  const token = useMemo(() => /([a-z][a-z.]*)$/i.exec(value.split('\n').pop() ?? '')?.[1]?.toLowerCase() ?? '', [value]);
+  const matches = useMemo(
+    () => (token.length >= 1 ? list.filter((c) => c.name.startsWith(token) && c.name !== token).slice(0, 8) : []),
+    [token, list],
+  );
+  const [acHi, setAcHi] = useState(0);
+  const [acClosed, setAcClosed] = useState(false);
+  useEffect(() => {
+    setAcHi(0);
+    setAcClosed(false);
+  }, [token]);
+  const acOpen = matches.length > 0 && !acClosed;
+  const accept = (c: Cmd) => {
+    setValue((v) => v.replace(/([a-z][a-z.]*)$/i, `${c.name}(`));
+    setAcClosed(true);
+    area.current?.focus();
+  };
+
   const run = async (src = value) => {
     const command = src.trim();
     if (!command || busy) return;
@@ -109,6 +128,34 @@ export function AdminConsole() {
   };
 
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    // Пока открыт список команд — клавиши управляют им, а не выполнением
+    if (acOpen) {
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        setAcHi((i) => (i + (e.shiftKey ? -1 : 1) + matches.length) % matches.length);
+        return;
+      }
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setAcHi((i) => (i + 1) % matches.length);
+        return;
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setAcHi((i) => (i - 1 + matches.length) % matches.length);
+        return;
+      }
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        accept(matches[acHi] ?? matches[0]!);
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setAcClosed(true);
+        return;
+      }
+    }
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       void run();
@@ -205,11 +252,34 @@ export function AdminConsole() {
       </div>
 
       <div className="luch__editor">
+        {acOpen && (
+          <ul className="luch__ac" role="listbox" aria-label="Подходящие команды">
+            {matches.map((c, i) => (
+              <li
+                key={c.name}
+                role="option"
+                aria-selected={i === acHi}
+                className={`luch__ac-item${i === acHi ? ' is-on' : ''}`}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  accept(c);
+                }}
+                onMouseEnter={() => setAcHi(i)}
+              >
+                <b className="luch__ac-name">{highlight(c.name)}</b>
+                <span className="luch__ac-usage">{c.usage}</span>
+              </li>
+            ))}
+            <li className="luch__ac-hint" aria-hidden>
+              Tab — следующая · Enter — вставить · Esc — закрыть
+            </li>
+          </ul>
+        )}
         <span className="luch__prompt">›</span>
         <div className="luch__field">
           <pre className="luch__mirror" aria-hidden>
             {highlight(value)}
-            <span className="luch__ghost">{ghost}</span>
+            {!acOpen && <span className="luch__ghost">{ghost}</span>}
             {'\n'}
           </pre>
           <textarea

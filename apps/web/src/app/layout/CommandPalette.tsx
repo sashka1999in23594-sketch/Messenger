@@ -61,7 +61,7 @@ export function CommandPalette() {
       }
       // Alt+1..9 — быстрый переход между разделами
       if (e.altKey && /^[1-9]$/.test(e.key)) {
-        const s = sections[Number(e.key) - 1];
+        const s = sections.filter((x) => !x.hidden)[Number(e.key) - 1];
         if (s) {
           e.preventDefault();
           navigate(s.path);
@@ -137,7 +137,7 @@ export function CommandPalette() {
       out.push(...fav.map((f) => nodeItem(f, 'Избранные разделы')));
       out.push(...recent.filter((f) => !prefs.favorites.includes(f.node.id)).map((f) => nodeItem(f, 'Недавние')));
       out.push(...actions);
-      out.push(...sections.map((s) => ({ key: `s-${s.id}`, group: 'Разделы', label: s.label, hint: s.description, icon: <s.icon size={18} />, run: go(s.path) })));
+      out.push(...sections.filter((s) => !s.hidden).map((s) => ({ key: `s-${s.id}`, group: 'Разделы', label: s.label, hint: s.description, icon: <s.icon size={18} />, run: go(s.path) })));
       return out;
     }
     const nodes = flatNodes
