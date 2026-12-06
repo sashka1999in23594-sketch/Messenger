@@ -156,7 +156,7 @@ export function CallsPage({ filter }: { filter: 'all' | 'missed' }) {
       <div className="page">
         <PageHeader
           title="Звонки"
-          subtitle="Личные и групповые — до 50 человек"
+          subtitle="Личные и групповые звонки"
           icon={<Phone size={22} />}
           actions={
             <Link to="/calls/new" className="btn btn--primary">
@@ -177,7 +177,7 @@ export function CallsPage({ filter }: { filter: 'all' | 'missed' }) {
           <EmptyState
             icon={filter === 'missed' ? <PhoneMissed size={28} /> : <Phone size={28} />}
             title={filter === 'missed' ? 'Пропущенных нет' : 'Звонков пока не было'}
-            text="Нажмите «Новый звонок», чтобы позвать одного человека или собрать встречу до 50 участников"
+            text="Нажмите «Новый звонок», чтобы позвать одного человека или собрать встречу"
           />
         ) : (
           groups.map((g) => (

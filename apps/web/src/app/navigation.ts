@@ -281,7 +281,7 @@ export const sections: NavSection[] = [
     short: 'Звонки',
     icon: Phone,
     path: '/calls',
-    description: 'История звонков и групповые звонки до 50 человек',
+    description: 'История звонков и групповые звонки',
     children: [
       { id: 'calls.all', label: 'Все звонки', icon: History, path: '/calls', keywords: ['звонок', 'видеозвонок', 'история звонков'] },
       { id: 'calls.missed', label: 'Пропущенные', icon: PhoneMissed, path: '/calls/missed' },
