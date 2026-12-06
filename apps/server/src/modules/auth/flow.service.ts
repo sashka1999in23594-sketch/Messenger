@@ -31,6 +31,7 @@ import { randomToken, sha256 } from '../../lib/crypto.js';
 import { maskEmail, type MailService } from '../mail/mail.service.js';
 import { templates } from '../mail/templates.js';
 import type { SystemService } from '../system/system.service.js';
+import { phoneProtected } from '../users/users.repo.js';
 import type { UserRow, UsersRepo } from '../users/users.repo.js';
 import type { AuthService, IssuedSession } from './auth.service.js';
 import { FlowStore, waitText, type FlowRow } from './flow-store.js';
@@ -100,7 +101,11 @@ export class AuthFlowService {
     }
     if (looksLikePhone(value)) {
       const phone = normalizePhone(value);
-      return phone ? this.users.byPhone(phone) : undefined;
+      const u = phone ? this.users.byPhone(phone) : undefined;
+      // По телефону администратора/владельца вход не начинается: номер нельзя
+      // ни подобрать перебором, ни «подтвердить». Такие аккаунты входят по почте
+      // или имени пользователя.
+      return u && phoneProtected(u) ? undefined : u;
     }
     return USERNAME_RE.test(value) ? this.users.byUsername(value) : undefined;
   }

@@ -95,6 +95,16 @@ export function privacyOf(row: UserRow): PrivacySettings {
   };
 }
 
+/**
+ * Телефон сотрудников (администраторов, включая владельца площадки) защищён
+ * жёстко и без исключений: по нему нельзя найти аккаунт, он не показывается в
+ * профиле и по нему нельзя начать вход — независимо от настроек приватности.
+ * Так номер автора нельзя подобрать перебором и нельзя «подтвердить» поиском.
+ */
+export function phoneProtected(row: Pick<UserRow, 'role'>): boolean {
+  return row.role === 'admin';
+}
+
 export function notificationPrefsOf(row: UserRow): NotificationSettings {
   return json(row.notification_prefs, DEFAULT_NOTIFICATIONS);
 }
@@ -133,7 +143,9 @@ export class UsersRepo {
     if (login.includes('@')) return this.byVerifiedEmail(login);
     if (looksLikePhone(login)) {
       const phone = normalizePhone(login);
-      return phone ? this.byPhone(phone) : undefined;
+      const u = phone ? this.byPhone(phone) : undefined;
+      // По телефону администратора/владельца вход и сброс пароля невозможны.
+      return u && phoneProtected(u) ? undefined : u;
     }
     return this.byUsername(login);
   }

@@ -6,7 +6,7 @@ import type { ChatsService } from '../chats/chats.service.js';
 import type { SpacesService } from '../spaces/spaces.service.js';
 import { Policy } from '../policy/policy.service.js';
 import type { PostRow, PostsService } from '../posts/posts.service.js';
-import { privacyOf, type UsersRepo, type UserRow } from '../users/users.repo.js';
+import { phoneProtected, privacyOf, type UsersRepo, type UserRow } from '../users/users.repo.js';
 
 const likeEscape = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
 
@@ -45,7 +45,9 @@ export class SearchService {
     if (want('users') && looksLikePhone(q)) {
       const phone = normalizePhone(q);
       const u = phone ? this.users.byPhone(phone) : undefined;
-      if (u && (u.id === viewerId || this.policy.audienceAllows(privacyOf(u).findByPhone, u.id, viewerId)) && !this.policy.blockedEitherWay(viewerId, u.id)) {
+      // Телефон администратора/владельца не находится поиском ни при каких настройках.
+      const allowed = u && (u.id === viewerId || (!phoneProtected(u) && this.policy.audienceAllows(privacyOf(u).findByPhone, u.id, viewerId)));
+      if (u && allowed && !this.policy.blockedEitherWay(viewerId, u.id)) {
         res.users = [this.users.toSummary(u)];
       }
       return res;
