@@ -246,6 +246,7 @@
 
 /* Редактор: прозрачная textarea поверх подсвеченной копии */
 .luch__editor {
+  position: relative;
   display: flex;
   align-items: flex-end;
   gap: 10px;
@@ -532,4 +533,62 @@
   .luch__aurora {
     animation: none !important;
   }
+}
+
+/* Выпадающий список команд (автодополнение) над строкой ввода консоли */
+.luch__ac {
+  position: absolute;
+  left: 12px;
+  right: 56px;
+  bottom: calc(100% + 8px);
+  z-index: 20;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  max-height: 272px;
+  overflow: auto;
+  border-radius: 16px;
+  background: var(--lx-bg, #0b1020);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 179, 65, 0.22),
+    0 18px 50px rgba(0, 0, 0, 0.5);
+  animation: luch-ac-in 0.14s var(--ease, ease);
+}
+@keyframes luch-ac-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.luch__ac-item {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 11px;
+  cursor: pointer;
+  font: 13px/1.4 var(--font-mono, ui-monospace, monospace);
+}
+.luch__ac-item.is-on {
+  background: rgba(255, 179, 65, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(255, 179, 65, 0.35);
+}
+.luch__ac-name {
+  flex: none;
+  font-weight: 700;
+}
+.luch__ac-usage {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--lx-dim, rgba(230, 236, 255, 0.5));
+}
+.luch__ac-hint {
+  margin-top: 4px;
+  padding: 6px 10px 2px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  font: 11px var(--font-sans, sans-serif);
+  color: var(--lx-dim, rgba(230, 236, 255, 0.5));
 }

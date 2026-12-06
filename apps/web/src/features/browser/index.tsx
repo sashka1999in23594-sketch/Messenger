@@ -130,20 +130,26 @@ export function BrowserPage() {
               {t.private && <EyeOff size={13} />}
               <span>{t.url ? new URL(t.url).hostname : t.query ? t.query : 'Новая вкладка'}</span>
             </button>
-            {tabs.length > 1 && (
-              <button
-                type="button"
-                className="brw__close"
-                aria-label="Закрыть вкладку"
-                onClick={() => {
-                  const rest = tabs.filter((x) => x.id !== t.id);
-                  setTabs(rest);
-                  if (t.id === tab.id) setActiveId(rest[rest.length - 1]!.id);
-                }}
-              >
-                <X size={13} />
-              </button>
-            )}
+            <button
+              type="button"
+              className="brw__close"
+              aria-label="Закрыть вкладку"
+              onClick={() => {
+                // Последнюю вкладку тоже можно закрыть — браузер при этом не закрывается,
+                // а открывается чистая новая вкладка (как в Chrome/Яндекс.Браузере).
+                if (tabs.length === 1) {
+                  const fresh = newTab();
+                  setTabs([fresh]);
+                  setActiveId(fresh.id);
+                  return;
+                }
+                const rest = tabs.filter((x) => x.id !== t.id);
+                setTabs(rest);
+                if (t.id === tab.id) setActiveId(rest[rest.length - 1]!.id);
+              }}
+            >
+              <X size={13} />
+            </button>
           </div>
         ))}
         <button type="button" className="brw__new" aria-label="Новая вкладка" onClick={() => (setTabs((ts) => [...ts, newTab()]), setActiveId(''))}>

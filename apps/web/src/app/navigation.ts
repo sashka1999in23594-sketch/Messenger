@@ -106,6 +106,8 @@ export interface NavNode {
   keywords?: string[];
   badge?: 'chats' | 'channels' | 'notifications' | 'requests';
   adminOnly?: boolean;
+  /** Раздел временно скрыт из интерфейса (код и маршруты остаются — чтобы вернуть, уберите hidden) */
+  hidden?: boolean;
   /** Только владелец платформы (консоль администратора) */
   ownerOnly?: boolean;
 }
@@ -279,7 +281,7 @@ export const sections: NavSection[] = [
     short: 'Звонки',
     icon: Phone,
     path: '/calls',
-    description: 'История звонков и групповые звонки до 50 человек',
+    description: 'История звонков и групповые звонки',
     children: [
       { id: 'calls.all', label: 'Все звонки', icon: History, path: '/calls', keywords: ['звонок', 'видеозвонок', 'история звонков'] },
       { id: 'calls.missed', label: 'Пропущенные', icon: PhoneMissed, path: '/calls/missed' },
@@ -288,6 +290,7 @@ export const sections: NavSection[] = [
   },
   {
     id: 'companies',
+    hidden: true,
     label: 'Компании',
     short: 'Компании',
     icon: Briefcase,
@@ -300,6 +303,7 @@ export const sections: NavSection[] = [
   },
   {
     id: 'servers',
+    hidden: true,
     label: 'Серверы',
     short: 'Серверы',
     icon: ServerIcon,
@@ -312,6 +316,7 @@ export const sections: NavSection[] = [
   },
   {
     id: 'studio',
+    hidden: true,
     label: 'Студия',
     short: 'Студия',
     icon: Wand2,
@@ -358,6 +363,7 @@ export const sections: NavSection[] = [
   },
   {
     id: 'communities',
+    hidden: true,
     label: 'Сообщества',
     short: 'Сообщ.',
     icon: Users,
@@ -398,6 +404,7 @@ export const sections: NavSection[] = [
   },
   {
     id: 'stats',
+    hidden: true,
     label: 'Статистика',
     short: 'Статист.',
     icon: ChartSpline,

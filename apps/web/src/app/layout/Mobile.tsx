@@ -206,7 +206,7 @@ export function MobileDrawer() {
   if (!open || !me) return null;
   const section = sectionFor(pathname);
   const isDark = theme === 'dark' || (theme === 'system' && document.documentElement.dataset.theme === 'dark');
-  const others = sections.filter((s) => !mobileTabs.includes(s.id as (typeof mobileTabs)[number]));
+  const others = sections.filter((s) => !mobileTabs.includes(s.id as (typeof mobileTabs)[number]) && !s.hidden);
   const go = (to: string) => {
     navigate(to);
     close();

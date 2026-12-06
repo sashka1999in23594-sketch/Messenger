@@ -48,7 +48,7 @@ export function Rail({ current }: { current: NavSection }) {
         <Logo size={44} />
       </Link>
       {sections
-        .filter((s) => s.id !== 'settings' && s.id !== 'profile')
+        .filter((s) => s.id !== 'settings' && s.id !== 'profile' && !s.hidden)
         .map((s) => (
           <RailItem key={s.id} section={s} active={current.id === s.id} />
         ))}
