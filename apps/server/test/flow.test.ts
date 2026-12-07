@@ -112,6 +112,17 @@ describe('пошаговый вход', () => {
     expect((await c.post('/auth/flow/code', { flow: start.body.flow, code })).body.step).toBe('password');
   });
 
+  it('код некуда доставить (почта не настроена и нет активных входов) → сразу шаг пароля, без блокировки', async () => {
+    const { user, email } = await userWithEmail();
+    // На сервере почта не настроена, других активных входов у человека нет
+    app.ctx.db.run('DELETE FROM sessions WHERE user_id = :u', { u: user.id });
+    Object.defineProperty(app.ctx.services.mail, 'enabled', { value: false, configurable: true });
+    const r = await new Client(app).post('/auth/flow/start', { login: email });
+    Object.defineProperty(app.ctx.services.mail, 'enabled', { value: true, configurable: true });
+    // Вместо вечного ожидания кода — обычный вход по паролю
+    expect(r.body.step).toBe('password');
+  });
+
   it('«Забыли пароль?»: два кода (почта + чат Sunnet) → новый пароль, повтор и подсказка', async () => {
     const { user, email, client: oldDevice } = await userWithEmail();
     const c = new Client(app);

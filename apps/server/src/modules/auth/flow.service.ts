@@ -38,10 +38,12 @@ import type { SecurityLog } from './security-log.js';
 import { maskIp, type SessionService } from './sessions.js';
 
 const SEND_WINDOW_MS = 30 * 60_000;
-// Код входа можно запрашивать повторно, сколько нужно (с паузой 30 с, затем по минуте).
-// Предел — только щадящая защита от массовой рассылки писем, без долгих блокировок.
-const SENDS_PER_WINDOW = 20;
-const ACCOUNT_SENDS_PER_WINDOW = 20;
+// Код входа можно запрашивать повторно без ограничений — единственная пауза это
+// 30 с на первый повтор и далее по минуте. Эти значения выше, чем реально можно
+// успеть за 30 минут при такой паузе, поэтому «предел» фактически не срабатывает
+// (а если код вообще некуда доставить — вход идёт сразу к паролю, см. start()).
+const SENDS_PER_WINDOW = 50;
+const ACCOUNT_SENDS_PER_WINDOW = 50;
 const RESET_WINDOW_MS = 60 * 60_000;
 const RESETS_PER_WINDOW = 4;
 const QR_TTL_MS = 2 * 60_000;
@@ -114,6 +116,12 @@ export class AuthFlowService {
     const { token, row } = this.store.create('login', { userId: user.id, step: 'code' }, meta);
     this.log.record(user.id, 'login_started', meta);
     const delivery = await this.sendLoginCode(row, user, meta, 'all');
+    // Если код входа не ушёл никуда, что доступно человеку (почта на сервере не
+    // настроена/не работает и нет других активных входов, где виден код в чате
+    // Sunnet), — не запираем навсегда: сразу шаг пароля (обычный вход по паролю).
+    if (!delivery.emailSent && !delivery.accountSent) {
+      return this.state(token, this.store.setStep(row, 'password').id, user, NOTHING);
+    }
     return this.state(token, row.id, user, delivery);
   }
 
