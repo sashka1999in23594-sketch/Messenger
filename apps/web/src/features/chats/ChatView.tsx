@@ -436,7 +436,11 @@ export function ChatView() {
             <ChevronLeft size={28} strokeWidth={2.2} />
             {otherUnread - (chat.unreadCount > 0 ? 1 : 0) > 0 && <span className="chat-back__count">{otherUnread - (chat.unreadCount > 0 ? 1 : 0)}</span>}
           </button>
-          <button className="chat-header__info" onClick={toggleInfo} aria-label="Информация о чате">
+          <button
+            className="chat-header__info"
+            onClick={() => ((chat.type === 'direct' || chat.type === 'secret') && chat.peer ? navigate(`/u/${chat.peer.username}`) : toggleInfo())}
+            aria-label={(chat.type === 'direct' || chat.type === 'secret') && chat.peer ? 'Открыть профиль' : 'Информация о чате'}
+          >
             <ChatAvatar chat={chat} size={40} online={presence?.online} />
             <span className="chat-header__text">
               <span className="chat-header__title">

@@ -1,5 +1,6 @@
 import { createContext, memo, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useNavigate } from 'react-router';
 import {
   AlertCircle,
   BellOff,
@@ -237,6 +238,11 @@ interface Gesture {
 }
 
 const Bubble = memo(function Bubble({ msg, chat, myId, grouped, groupedNext, secret, actions, selecting = false, selected = false }: BubbleProps) {
+  const navigate = useNavigate();
+  // Клик по аватару/имени автора в группе — на его полный профиль (а не мини-панель)
+  const goProfile = () => {
+    if (!selecting && msg.sender?.username) navigate(`/u/${msg.sender.username}`);
+  };
   const menu = useMenu();
   const roleColors = useContext(SenderColors);
   const [picker, setPicker] = useState<{ x: number; y: number } | null>(null);
@@ -418,7 +424,13 @@ const Bubble = memo(function Bubble({ msg, chat, myId, grouped, groupedNext, sec
       )}
       <div className="msg__content">
         {showAvatar && (
-          <span className="msg__avatar-slot">{!groupedNext && msg.sender && <Avatar src={msg.sender.avatarUrl} name={msg.sender.displayName} id={msg.sender.id} size={34} />}</span>
+          <span className="msg__avatar-slot">
+            {!groupedNext && msg.sender && (
+              <button type="button" className="msg__avatar-btn" onClick={goProfile} aria-label={`Профиль: ${msg.sender.displayName}`}>
+                <Avatar src={msg.sender.avatarUrl} name={msg.sender.displayName} id={msg.sender.id} size={34} />
+              </button>
+            )}
+          </span>
         )}
         <div
           ref={bubbleRef}
@@ -444,9 +456,14 @@ const Bubble = memo(function Bubble({ msg, chat, myId, grouped, groupedNext, sec
             </div>
           )}
           {showSender && msg.sender && (
-            <div className="bubble__sender" style={{ color: roleColors?.get(msg.sender.id) ?? `hsl(${(msg.sender.id.charCodeAt(12) * 37) % 360} 62% 58%)` }}>
+            <button
+              type="button"
+              className="bubble__sender"
+              onClick={goProfile}
+              style={{ color: roleColors?.get(msg.sender.id) ?? `hsl(${(msg.sender.id.charCodeAt(12) * 37) % 360} 62% 58%)` }}
+            >
               {msg.sender.displayName}
-            </div>
+            </button>
           )}
           {msg.forwardedFrom && (
             <div className="bubble__forward">

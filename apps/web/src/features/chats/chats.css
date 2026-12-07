@@ -1135,12 +1135,29 @@
   }
 }
 .bubble__sender {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
   font-size: var(--fs-sm);
   font-weight: 650;
   margin-bottom: 1px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  text-align: left;
+  cursor: pointer;
+}
+.bubble__sender:hover {
+  text-decoration: underline;
+}
+.msg__avatar-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  border-radius: 50%;
 }
 .bubble__forward {
   display: flex;
