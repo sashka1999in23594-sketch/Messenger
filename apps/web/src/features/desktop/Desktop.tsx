@@ -30,6 +30,7 @@ import { DOCK_ZONE, firstRunLayout, MENUBAR_H, useArea, type Snap } from './geom
 import { MenuBar } from './MenuBar';
 import { activeWin, useDesktop, WALLPAPERS, ZOOM_MAX, ZOOM_MIN, type Win } from './store';
 import { Wallpaper } from './Wallpaper';
+import { WeatherLayer } from './Weather';
 import { DeskWindow, SnapPreview } from './Window';
 import './desktop.css';
 
@@ -225,6 +226,7 @@ export function Desktop() {
   // В часы Lynnet на обоях — луна с ракетами
   const moon = useBrand((s) => s.night);
   const reduceMotion = usePrefs((s) => s.reduceMotion);
+  const weather = usePrefs((s) => s.weather);
   const ctx = useDeskMenu();
   useShortcuts();
   const sort = useDeskPrefs((s) => s.sort);
@@ -318,6 +320,7 @@ export function Desktop() {
         onPointerCancel={() => (panning.current = null)}
       >
         {moon ? <MoonScene className="wall wall--moon" still={reduceMotion} landX={0.74} earth={{ x: 0.18, y: 0.2, r: 0.09 }} /> : <Wallpaper kind={wallpaper} />}
+        <WeatherLayer />
         <DeskIcons />
         {empty && <EmptyDesk />}
         <input ref={fileInput} type="file" multiple hidden onChange={(e) => e.target.files && void uploadToDesk([...e.target.files], cellAt(menuAt.current.x, menuAt.current.y))} />
@@ -362,6 +365,13 @@ export function Desktop() {
             })),
             ...(['s', 'm', 'l'] as const).map((sz) => ({ label: { s: 'Мелкие значки', m: 'Обычные значки', l: 'Крупные значки' }[sz], checked: iconSize === sz, onClick: () => useDeskPrefs.getState().set({ iconSize: sz }) })),
             { label: 'Полноэкранный режим', icon: <Maximize size={18} />, hint: 'F11', onClick: () => toggleFull() },
+            'separator',
+            { title: 'Погода' },
+            ...(['off', 'sunny', 'snow', 'rain', 'storm'] as const).map((w) => ({
+              label: { off: 'Выключить', sunny: 'Солнечно', snow: 'Снег', rain: 'Дождь', storm: 'Вьюга' }[w],
+              checked: weather === w,
+              onClick: () => usePrefs.getState().set({ weather: w }),
+            })),
             'separator',
             { title: 'Обои' },
             ...WALLPAPERS.map((w) => ({ label: w.label, checked: w.id === wallpaper, onClick: () => st().setWallpaper(w.id) })),

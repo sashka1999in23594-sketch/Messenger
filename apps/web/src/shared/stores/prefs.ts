@@ -12,6 +12,8 @@ export type AuroraMode = 'animated' | 'static' | 'off';
 export type Wallpaper = 'aurora' | 'plain' | 'mesh' | 'sunset' | 'ocean' | 'forest' | 'night' | 'candy' | 'grid' | 'waves';
 export type FontFamily = 'inter' | 'system' | 'rounded' | 'serif' | 'mono';
 export type Corners = 'sharp' | 'normal' | 'round';
+/** Погода на рабочем столе: выключено, снег, дождь, вьюга, солнечно */
+export type Weather = 'off' | 'snow' | 'rain' | 'storm' | 'sunny';
 export type StartPage = '/home' | '/chats' | '/channels' | '/reels';
 export const START_PAGES: readonly StartPage[] = ['/home', '/chats', '/channels', '/reels'];
 
@@ -49,6 +51,8 @@ interface PrefsState {
   density: 'comfortable' | 'compact';
   reduceMotion: boolean;
   enterToSend: boolean;
+  /** Погода на рабочем столе компьютера */
+  weather: Weather;
   /** Обои переписки: общие и отдельные для чатов */
   wallpaper: Wallpaper;
   chatWallpapers: Record<string, Wallpaper>;
@@ -103,6 +107,7 @@ export const usePrefs = create<PrefsState>()(
       density: 'comfortable',
       reduceMotion: false,
       enterToSend: true,
+      weather: 'off',
       wallpaper: 'aurora',
       chatWallpapers: {},
       messageScale: 100,

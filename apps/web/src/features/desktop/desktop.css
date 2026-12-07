@@ -1158,3 +1158,50 @@ body:has(.desk:not(.desk--wp-aurora)) .aurora {
     animation: none !important;
   }
 }
+
+/* ─── Погода на рабочем столе ─── */
+.weather {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.weather__drop {
+  position: absolute;
+  top: 0;
+  display: block;
+  border-radius: var(--radius-full);
+  animation-name: weather-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+.weather--snow .weather__drop,
+.weather--storm .weather__drop {
+  background: #ffffff;
+  box-shadow: 0 0 4px rgba(255, 255, 255, 0.8);
+}
+.weather--rain .weather__drop {
+  border-radius: 2px;
+  background: linear-gradient(transparent, rgba(174, 210, 255, 0.85));
+}
+@keyframes weather-fall {
+  from {
+    transform: translate3d(0, -12vh, 0);
+  }
+  to {
+    transform: translate3d(var(--drift, 0px), 112vh, 0);
+  }
+}
+/* Солнечно — тёплое сияние из угла */
+.weather--sunny {
+  background:
+    radial-gradient(60vmax 60vmax at 82% -8%, rgba(255, 214, 120, 0.4), rgba(255, 214, 120, 0.12) 40%, transparent 65%);
+  mix-blend-mode: screen;
+}
+@media (prefers-reduced-motion: reduce) {
+  .weather__drop {
+    animation-duration: 12s !important;
+  }
+}
