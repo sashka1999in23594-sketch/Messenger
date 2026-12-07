@@ -110,9 +110,11 @@ function Identify({
   const [error, setError] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [human, setHuman] = useState(false);
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (login.trim().length < 3) return setError('Введите почту или номер телефона');
+    if (!human) return setError('Подтвердите, что вы не робот');
     setBusy(true);
     setError(null);
     setNotFound(false);
@@ -147,7 +149,11 @@ function Identify({
           Создать аккаунт с этими данными
         </button>
       )}
-      <Button type="submit" block size="lg" loading={busy} icon={<ArrowRight size={18} />}>
+      <label className="auth__human">
+        <input type="checkbox" checked={human} onChange={(e) => setHuman(e.target.checked)} />
+        <span>Я не робот</span>
+      </label>
+      <Button type="submit" block size="lg" loading={busy} disabled={!human} icon={<ArrowRight size={18} />}>
         Далее
       </Button>
       <div className="auth__or">
