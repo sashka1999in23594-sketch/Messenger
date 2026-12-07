@@ -547,32 +547,6 @@
 .chat-item--active .avatar__online {
   border-color: var(--accent);
 }
-.chat-fab {
-  position: absolute;
-  right: 16px;
-  bottom: 16px;
-  width: 56px;
-  height: 56px;
-  border-radius: 50%;
-  background: var(--accent);
-  color: var(--accent-text);
-  box-shadow:
-    0 6px 16px -4px color-mix(in oklab, var(--accent) 55%, transparent),
-    0 2px 6px rgba(0, 0, 0, 0.18);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: transform var(--dur) var(--ease-spring);
-  z-index: 2;
-}
-.chat-fab:hover {
-  transform: translateY(-2px);
-  text-decoration: none;
-}
-.chat-fab:active {
-  transform: scale(0.92);
-}
-
 /* Подзаголовок «печатает…» с бегущими точками */
 .typing-dots {
   display: inline-flex;

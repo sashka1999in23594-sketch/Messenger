@@ -583,6 +583,37 @@
 .auth__progress span.is-done {
   background: var(--accent);
 }
+.auth__human {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  cursor: pointer;
+  font-weight: 600;
+}
+.auth__human input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.auth__phone {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+}
+.auth__cc {
+  flex: 0 0 auto;
+  width: 7.5rem;
+  cursor: pointer;
+}
+.auth__phone > :last-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
 .auth__username {
   position: relative;
 }

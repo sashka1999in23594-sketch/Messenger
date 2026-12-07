@@ -20,6 +20,7 @@ import {
 import { api, ApiError, errorMessage } from '../../shared/api/client';
 import { Button, CodeInput, Input, PasswordInput, Segmented } from '../../shared/ui';
 import { enterSession } from '../../app/session';
+import { COUNTRIES, dialOf, withDial } from '../../shared/lib/countries';
 import { AuthLayout, AuthLinks, DOWNLOAD_LINK, HELP_LINK, minutes, mmss, PARTNERS_LINK, StepTitle, useSecondsLeft } from './ui';
 
 const SLIDES = ['email', 'code', 'phone', 'name', 'username', 'birth', 'password', 'repeat', 'hint'] as const;
@@ -53,6 +54,8 @@ export function SignupFlow() {
   const [email, setEmail] = useState(params.get('email') ?? '');
   const [code, setCode] = useState('');
   const [phone, setPhone] = useState('');
+  const [country, setCountry] = useState('RU');
+  const [human, setHuman] = useState(false);
   const [displayName, setDisplayName] = useState('');
   const [username, setUsername] = useState('');
   const [birth, setBirth] = useState('');
@@ -159,6 +162,7 @@ export function SignupFlow() {
         return go('hint');
       case 'hint':
         if (hint.trim().length < 2) return setError('Напишите подсказку — хотя бы 2 символа');
+        if (!human) return setError('Подтвердите, что вы не робот');
         return void run(async () => {
           const r = await api.post<AuthFlowResult>('/auth/signup/complete', {
             flow: state!.flow,
@@ -224,7 +228,24 @@ export function SignupFlow() {
       content = (
         <>
           <StepTitle title="Ваш номер телефона" text="По нему вас смогут найти друзья, и по нему же можно входить" />
-          <Input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+7 999 123-45-67" aria-label="Номер телефона" autoComplete="tel" autoFocus error={error} />
+          <div className="auth__phone">
+            <select
+              className="input auth__cc"
+              value={country}
+              onChange={(e) => {
+                setCountry(e.target.value);
+                setPhone((p) => withDial(p, dialOf(e.target.value)));
+              }}
+              aria-label="Код страны"
+            >
+              {COUNTRIES.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.flag} {c.dial}
+                </option>
+              ))}
+            </select>
+            <Input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder={`${dialOf(country)} 999 123-45-67`} aria-label="Номер телефона" autoComplete="tel" autoFocus error={error} />
+          </div>
         </>
       );
       break;
@@ -335,6 +356,10 @@ export function SignupFlow() {
             </a>
             .
           </p>
+          <label className="auth__human">
+            <input type="checkbox" checked={human} onChange={(e) => setHuman(e.target.checked)} />
+            <span>Я не робот</span>
+          </label>
         </>
       );
       break;
@@ -353,7 +378,7 @@ export function SignupFlow() {
           ))}
         </div>
         {content}
-        <Button type="submit" block size="lg" loading={busy} icon={slide === 'hint' ? undefined : <ArrowRight size={18} />} disabled={slide === 'code' && code.length < 6}>
+        <Button type="submit" block size="lg" loading={busy} icon={slide === 'hint' ? undefined : <ArrowRight size={18} />} disabled={(slide === 'code' && code.length < 6) || (slide === 'hint' && !human)}>
           {slide === 'hint' ? 'Создать аккаунт' : 'Далее'}
         </Button>
       </form>
