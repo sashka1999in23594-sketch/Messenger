@@ -68,10 +68,11 @@ export class CommentsService {
     }));
   }
 
-  list(viewerId: string, postId: string, sort: 'top' | 'new', cursor: string | undefined, limit: number): Paginated<Comment> {
+  list(viewerId: string, postId: string, sort: 'top' | 'new' | 'old', cursor: string | undefined, limit: number): Paginated<Comment> {
     this.posts.viewable(viewerId, postId);
     const offset = offsetCursor.decode(cursor);
-    const order = sort === 'top' ? '(c.like_count * 2 + c.reply_count) DESC, c.id DESC' : 'c.id DESC';
+    // top — популярные (лайки+ответы), new — новые сверху, old — старые сверху
+    const order = sort === 'top' ? '(c.like_count * 2 + c.reply_count) DESC, c.id DESC' : sort === 'old' ? 'c.id ASC' : 'c.id DESC';
     const rows = this.db.all<CommentRow>(
       `SELECT c.* FROM comments c WHERE c.post_id = :p AND c.parent_id IS NULL AND ${NOT_BLOCKED}
          AND (c.deleted_at IS NULL OR c.reply_count > 0)

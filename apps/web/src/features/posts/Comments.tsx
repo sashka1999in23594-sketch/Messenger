@@ -231,7 +231,7 @@ export function CommentsSection({
   /** Ссылка на поле ввода — чтобы кнопка «Комментарии» ставила в него курсор */
   inputRef?: React.RefObject<HTMLTextAreaElement | null>;
 }) {
-  const [sort, setSort] = useState<'top' | 'new'>('top');
+  const [sort, setSort] = useState<'top' | 'new' | 'old'>('top');
   const list = useCursorList<Comment>(qk.comments(postId, sort), `/posts/${postId}/comments?sort=${sort}`);
   const items = flatPages(list.data as InfiniteData<Paginated<Comment>> | undefined);
   const composer = disabled ? (
@@ -250,8 +250,9 @@ export function CommentsSection({
             value={sort}
             onChange={setSort}
             options={[
-              { value: 'top', label: 'Лучшие' },
+              { value: 'top', label: 'Популярные' },
               { value: 'new', label: 'Новые' },
+              { value: 'old', label: 'Старые' },
             ]}
           />
         )}

@@ -15,7 +15,7 @@ import { requireAuth } from '../../http/request.js';
 type P = { Params: { id: string } };
 const kindQuery = pagination.extend({ kind: z.enum(['note', 'photo', 'video', 'short', 'all']).default('all') });
 const userPostsQuery = pagination.extend({ tab: z.enum(['posts', 'media', 'likes', 'note', 'photo', 'video', 'short']).default('posts') });
-const commentsQuery = pagination.extend({ sort: z.enum(['top', 'new']).default('top') });
+const commentsQuery = pagination.extend({ sort: z.enum(['top', 'new', 'old']).default('top') });
 const editComment = createCommentSchema.pick({ text: true });
 const playlistItem = z.object({ postId: z.string().min(8).max(64) });
 

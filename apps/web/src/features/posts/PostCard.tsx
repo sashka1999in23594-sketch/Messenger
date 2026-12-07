@@ -174,7 +174,7 @@ export const PostActionsBar = memo(function PostActionsBar({ post, onComment }: 
 export function PostMenu({ post }: { post: Post }) {
   const me = useMe();
   const [dialog, setDialog] = useState<'report' | 'collection' | 'likers' | 'share' | null>(null);
-  const { remove, bookmark } = usePostActions(post);
+  const { remove, bookmark, like, dislike, repost } = usePostActions(post);
   const hide = useHiddenPosts((s) => s.hide);
   const unhide = useHiddenPosts((s) => s.unhide);
   const mine = post.author.id === me.id;
@@ -203,21 +203,14 @@ export function PostMenu({ post }: { post: Post }) {
       },
     });
   };
+  // Меню «⋯»: как в промте — пожаловаться, сохранить, понравилось, не понравилось, репост.
+  // На своих постах вместо жалобы/реакций — закрепить и удалить (реакции на свой пост не нужны).
   const menu = useOptions([
-    { label: 'Поделиться…', icon: <Send size={20} />, onClick: () => setDialog('share') },
-    { label: 'Скопировать ссылку', icon: <Link2 size={20} />, onClick: () => void copyLink(postHref(post)) },
-    { label: post.viewer.bookmarked ? 'Убрать из закладок' : 'Сохранить', icon: <Bookmark size={20} />, onClick: () => bookmark.mutate(!post.viewer.bookmarked) },
-    { label: 'В коллекцию…', icon: <FolderPlus size={20} />, onClick: () => setDialog('collection') },
-    { label: 'Кто оценил', icon: <Heart size={20} />, hidden: !post.stats.likes, onClick: () => setDialog('likers') },
+    { label: post.viewer.liked ? 'Убрать «Понравилось»' : 'Понравилось', icon: <Heart size={20} />, hidden: mine, onClick: () => like.mutate(!post.viewer.liked) },
+    { label: post.viewer.disliked ? 'Убрать «Не понравилось»' : 'Не понравилось', icon: <ThumbsDown size={20} />, hidden: mine, onClick: () => dislike.mutate(!post.viewer.disliked) },
+    { label: post.viewer.reposted ? 'Отменить репост' : 'Репост', icon: <Repeat2 size={20} />, hidden: post.visibility !== 'public', onClick: () => repost.mutate(!post.viewer.reposted) },
+    { label: post.viewer.bookmarked ? 'Убрать из сохранённого' : 'Сохранить', icon: <Bookmark size={20} />, onClick: () => bookmark.mutate(!post.viewer.bookmarked) },
     { label: pinned ? 'Открепить из профиля' : 'Закрепить в профиле', icon: pinned ? <PinOff size={20} /> : <Pin size={20} />, hidden: !mine || !!post.community, onClick: () => void pin() },
-    'separator',
-    { label: 'Не интересно', icon: <EyeOff size={20} />, hidden: mine, onClick: notInterested },
-    {
-      label: `Скрыть @${post.author.username}`,
-      icon: <VolumeX size={20} />,
-      hidden: mine,
-      onClick: () => void api.post(`/users/${post.author.id}/mute`).then(() => toast(`Публикации @${post.author.username} скрыты из ваших лент`)),
-    },
     { label: 'Пожаловаться', icon: <Flag size={20} />, danger: true, hidden: mine, onClick: () => setDialog('report') },
     {
       label: 'Удалить',
