@@ -1,20 +1,27 @@
 /** Окно облака: содержимое папки или корзина (восстановить / удалить навсегда). */
 import { openWeb } from '../apps/openWeb';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useParams } from 'react-router';
 import { ArchiveRestore, DownloadCloud, FolderPlus, RotateCcw, Trash2, Upload } from 'lucide-react';
+import type { MediaItem } from '@omni/shared';
 import { api, errorMessage } from '../../shared/api/client';
 import { queryClient } from '../../shared/api/query';
 import { toast } from '../../shared/stores/ui';
 import { confirm } from '../../shared/ui/Modal';
+import { Lightbox } from '../../shared/ui/Media';
 import { createItem, deleteForever, openItemUrl, restoreItem, trashItem, uploadToDesk, useDeskItems, useTrash, type DeskItem } from './cloud';
 import { openPath } from './fx';
 import './cloud.css';
 
 function Row({ item, trash }: { item: DeskItem; trash?: boolean }) {
+  const [preview, setPreview] = useState<MediaItem | null>(null);
   const open = () => {
     if (trash) return;
     if (item.kind === 'folder') return void openPath(`/cloud/${item.id}`);
+    // Фото и видео открываем в просмотрщике с кнопкой закрытия, а не в новой вкладке.
+    if (item.kind === 'file' && (item.media?.kind === 'image' || item.media?.kind === 'video')) {
+      return setPreview(item.media);
+    }
     const url = openItemUrl(item);
     if (!url) return;
     // Ярлык сайта или приложения — во встроенном браузере Sunnet; файл — как раньше
@@ -51,6 +58,7 @@ function Row({ item, trash }: { item: DeskItem; trash?: boolean }) {
           </button>
         </span>
       )}
+      {preview && <Lightbox items={[preview]} index={0} onClose={() => setPreview(null)} />}
     </li>
   );
 }

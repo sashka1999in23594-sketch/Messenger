@@ -12,6 +12,8 @@ import { MENUBAR_H } from './geometry';
 import { isInternal, moveItem, openItemUrl, renameItem, trashItem, useDeskItems, type DeskItem } from './cloud';
 import { pinToDock, runAsAdmin, useDeskPrefs } from './deskPrefs';
 import { Modal } from '../../shared/ui/Modal';
+import { Lightbox } from '../../shared/ui/Media';
+import type { MediaItem } from '@omni/shared';
 import { fileSize } from '../../shared/lib/format';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../shared/api/client';
@@ -90,11 +92,16 @@ export function DeskIcons() {
   const menu = useDeskMenu();
   const [menuFor, setMenuFor] = useState<DeskItem | null>(null);
   const [info, setInfo] = useState<DeskItem | null>(null);
+  const [preview, setPreview] = useState<MediaItem | null>(null);
 
   const open = (item: DeskItem) => {
     if (item.kind === 'folder') return void openPath(`/cloud/${item.id}`);
     if (item.kind === 'project') return void openMaximized(`/studio/${item.id}`);
     if (isInternal(item)) return void openPath(item.url!);
+    // Фото и видео открываем в просмотрщике с кнопкой закрытия, а не в новой вкладке.
+    if (item.kind === 'file' && (item.media?.kind === 'image' || item.media?.kind === 'video')) {
+      return setPreview(item.media);
+    }
     const url = openItemUrl(item);
     if (!url) return;
     // Ярлык сайта или приложения — во встроенном браузере Sunnet; файл — как раньше
@@ -212,6 +219,7 @@ export function DeskIcons() {
         }
       />
       <DeskItemInfo item={info} onClose={() => setInfo(null)} />
+      {preview && <Lightbox items={[preview]} index={0} onClose={() => setPreview(null)} />}
     </div>
   );
 }
