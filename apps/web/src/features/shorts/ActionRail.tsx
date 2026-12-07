@@ -2,7 +2,7 @@
 import { memo, useEffect, useState, type MouseEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Check, Flag, Link2, Plus, Repeat2, Trash2, UserRound, VolumeX } from 'lucide-react';
+import { Check, Flag, Link2, Plus, Repeat2, ThumbsDown, Trash2, UserRound, VolumeX } from 'lucide-react';
 import type { Post, Relationship, UserProfile } from '@omni/shared';
 import { api, errorMessage } from '../../shared/api/client';
 import { qk, queryClient } from '../../shared/api/query';
@@ -114,7 +114,7 @@ interface RailProps {
 export const ActionRail = memo(function ActionRail({ post, near, playing, likeFx, onLike, onComments, commentsOpen }: RailProps) {
   const me = useMe();
   const navigate = useNavigate();
-  const { bookmark, repost, remove } = usePostActions(post);
+  const { bookmark, repost, remove, dislike } = usePostActions(post);
   const [saveFx, setSaveFx] = useState<LikeFx | null>(null);
   const [report, setReport] = useState(false);
   const menu = useMenu();
@@ -154,6 +154,20 @@ export const ActionRail = memo(function ActionRail({ post, near, playing, likeFx
           {likeFx?.on && <ParticleRing key={`ring${likeFx.k}`} />}
         </span>
         <RollingCount value={post.stats.likes} />
+      </button>
+
+      <button
+        type="button"
+        className={cn('rl-act rl-act--dislike', post.viewer.disliked && 'is-on')}
+        aria-pressed={post.viewer.disliked}
+        aria-label={post.viewer.disliked ? 'Убрать «Не нравится»' : 'Не нравится'}
+        onClick={() => dislike.mutate(!post.viewer.disliked)}
+      >
+        <span className="rl-act__icon">
+          <span className="rl-act__glyph">
+            <ThumbsDown size={29} fill={post.viewer.disliked ? 'currentColor' : 'none'} />
+          </span>
+        </span>
       </button>
 
       <button type="button" className={cn('rl-act', commentsOpen && 'is-active')} aria-label={`Комментарии: ${post.stats.comments}`} aria-haspopup="dialog" aria-expanded={commentsOpen} onClick={onComments}>
