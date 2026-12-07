@@ -153,7 +153,7 @@ export class UsersRepo {
   }
 
   toSummary(
-    row: Pick<UserRow, 'id' | 'username' | 'display_name' | 'avatar_media_id' | 'verified' | 'deleted_at'> & { is_system?: number; role?: UserRow['role'] },
+    row: Pick<UserRow, 'id' | 'username' | 'display_name' | 'avatar_media_id' | 'verified' | 'deleted_at'> & { is_system?: number; role?: UserRow['role']; owner?: number },
   ): UserSummary {
     if (row.deleted_at) {
       return { id: row.id, username: 'deleted', displayName: 'Удалённый аккаунт', avatarUrl: null, verified: false };
@@ -167,6 +167,8 @@ export class UsersRepo {
       ...(row.is_system ? { system: true } : {}),
       // Значок администратора рядом с именем (роль выдаёт владелец: /role.grant)
       ...(row.role === 'admin' ? { admin: true } : {}),
+      // Отдельный значок владельца площадки — помимо админского
+      ...(row.owner ? { owner: true } : {}),
     };
   }
 

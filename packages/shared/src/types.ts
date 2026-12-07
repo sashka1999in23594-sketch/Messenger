@@ -33,6 +33,8 @@ export interface UserSummary {
   system?: boolean;
   /** Администратор Sunnet — у имени показывается отдельный значок */
   admin?: boolean;
+  /** Владелец площадки — отдельный значок помимо админского */
+  owner?: boolean;
 }
 
 export interface Relationship {

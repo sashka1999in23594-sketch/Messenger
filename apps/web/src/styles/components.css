@@ -360,6 +360,10 @@
   color: var(--accent-fg);
   flex: 0 0 auto;
 }
+.owner-mark {
+  color: var(--warning);
+  flex: 0 0 auto;
+}
 
 /* ─── Карточки и панели ─── */
 .card {

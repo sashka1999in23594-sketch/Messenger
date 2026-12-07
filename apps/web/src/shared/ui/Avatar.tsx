@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BadgeCheck, ShieldCheck } from 'lucide-react';
+import { BadgeCheck, Crown, ShieldCheck } from 'lucide-react';
 import { SYSTEM_USER_ID } from '@omni/shared';
 import { cn, hueFor, initials } from '../lib/format';
 import { Logo } from './Brand';
@@ -45,6 +45,11 @@ export function Avatar({ src, name, id, size = 40, online, ring, className }: Av
 /** Значок администратора Sunnet: золотой щит рядом с именем. */
 export function AdminMark({ size = 16 }: { size?: number }) {
   return <ShieldCheck className="admin-mark" size={size} aria-label="Администратор Sunnet" />;
+}
+
+/** Значок владельца площадки: корона — отдельно от админского щита. */
+export function OwnerMark({ size = 16 }: { size?: number }) {
+  return <Crown className="owner-mark" size={size} aria-label="Владелец Sunnet" />;
 }
 
 export function Verified({ size = 16 }: { size?: number }) {

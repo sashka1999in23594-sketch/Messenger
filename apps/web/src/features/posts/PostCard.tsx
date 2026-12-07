@@ -32,7 +32,7 @@ import { queryClient } from '../../shared/api/query';
 import { useMe, useSession } from '../../shared/stores/session';
 import { toast } from '../../shared/stores/ui';
 import { cn, compactNumber, fullDate, plural } from '../../shared/lib/format';
-import { Avatar, confirm, ReportDialog, RichText, AdminMark, Verified } from '../../shared/ui';
+import { Avatar, confirm, ReportDialog, RichText, AdminMark, OwnerMark, Verified } from '../../shared/ui';
 import { copyLink, ShareSheet, shortAgo, useOptions } from '../misc/kit';
 import { removePostEverywhere, usePostActions } from './actions';
 import { useHiddenPosts } from './hidden';
@@ -90,6 +90,7 @@ export function PostEmbed({ post }: { post: Post }) {
           <b className="ellipsis">{post.author.displayName}</b>
           {post.author.verified && <Verified size={13} />}
 {post.author.admin && <AdminMark size={13} />}
+              {post.author.owner && <OwnerMark size={13} />}
           <span className="pc-quote__meta">· {shortAgo(post.createdAt)}</span>
         </div>
         {post.title && <div className="bold clamp-2">{post.title}</div>}
@@ -307,6 +308,7 @@ export const PostCard = memo(function PostCard({ post, detail, onComment }: { po
             </Link>
             {author.verified && <Verified size={15} />}
 {author.admin && <AdminMark size={15} />}
+              {author.owner && <OwnerMark size={15} />}
             <span className="pc-head__time" title={fullDate(shown.createdAt)}>
               {shortAgo(shown.createdAt)}
             </span>
