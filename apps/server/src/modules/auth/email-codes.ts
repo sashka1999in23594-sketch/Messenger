@@ -21,8 +21,11 @@ const TTL_MS: Record<EmailCodePurpose, number> = {
   email_2fa_disable: 15 * 60_000,
 };
 const MAX_ATTEMPTS = 5;
+/** Первый повтор — через 30 секунд, каждый следующий — раз в минуту */
+const FIRST_RESEND_MS = 30_000;
 const RESEND_AFTER_MS = 60_000;
-const MAX_PER_HOUR = 5;
+/** Щадящий предел от массовой рассылки писем — без долгих блокировок */
+const MAX_PER_HOUR = 20;
 
 interface CodeRow {
   id: string;
@@ -57,8 +60,10 @@ export class EmailCodes {
       { u: userId, p: purpose, since: now - 3600_000 },
     );
     const last = recent[0]?.created_at;
-    if (last && now - last < RESEND_AFTER_MS) {
-      const wait = Math.ceil((RESEND_AFTER_MS - (now - last)) / 1000);
+    // Первый повтор доступен уже через 30 секунд, последующие — раз в минуту.
+    const cooldown = recent.length <= 1 ? FIRST_RESEND_MS : RESEND_AFTER_MS;
+    if (last && now - last < cooldown) {
+      const wait = Math.ceil((cooldown - (now - last)) / 1000);
       throw new AppError(429, ErrorCode.RateLimited, `Новый код можно запросить через ${wait} с`, undefined, wait);
     }
     if (recent.length >= MAX_PER_HOUR) {

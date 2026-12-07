@@ -61,6 +61,34 @@ export function tokenizeText(text: string): TextToken[] {
   return tokens;
 }
 
+/**
+ * Раскладка клавиатуры: «lj,hj» → «добро», «ghbdtn» → «привет». Если человек
+ * забыл переключить язык, поиск всё равно понимает запрос. Переводит строку в
+ * «противоположную» раскладку (ЙЦУКЕН ↔ QWERTY); незнакомые символы остаются.
+ */
+const EN_TO_RU: Record<string, string> = {
+  q: 'й', w: 'ц', e: 'у', r: 'к', t: 'е', y: 'н', u: 'г', i: 'ш', o: 'щ', p: 'з', '[': 'х', ']': 'ъ',
+  a: 'ф', s: 'ы', d: 'в', f: 'а', g: 'п', h: 'р', j: 'о', k: 'л', l: 'д', ';': 'ж', "'": 'э',
+  z: 'я', x: 'ч', c: 'с', v: 'м', b: 'и', n: 'т', m: 'ь', ',': 'б', '.': 'ю',
+};
+const RU_TO_EN: Record<string, string> = Object.fromEntries(Object.entries(EN_TO_RU).map(([en, ru]) => [ru, en]));
+
+export function fixKeyboardLayout(raw: string): string {
+  let out = '';
+  let changed = false;
+  for (const ch of raw) {
+    const lower = ch.toLowerCase();
+    const mapped = EN_TO_RU[lower] ?? RU_TO_EN[lower];
+    if (mapped) {
+      out += ch === lower ? mapped : mapped.toUpperCase();
+      changed = true;
+    } else {
+      out += ch;
+    }
+  }
+  return changed ? out : raw;
+}
+
 /** Короткий превью-текст (для списков чатов, уведомлений). */
 export function excerpt(text: string | null | undefined, max = 120): string {
   if (!text) return '';

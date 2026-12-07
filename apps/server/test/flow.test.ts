@@ -77,32 +77,39 @@ describe('пошаговый вход', () => {
     expect(r.body.step).toBe('code');
   });
 
-  it('«Отправить снова» — один раз через 30 с; лимит 2 кода за 30 минут, дальше только в аккаунт', async () => {
+  it('«Отправить снова»: первый через 30 с, затем раз в минуту — сколько угодно; можно только в аккаунт', async () => {
     const { user, email } = await userWithEmail();
     const c = new Client(app);
     const start = await c.post('/auth/flow/start', { login: email });
     expect(start.body.resendIn).toBeGreaterThan(25);
 
-    const early = await c.post('/auth/flow/resend', { flow: start.body.flow });
-    expect(early.status).toBe(429);
-    ageFlow();
-    const again = await c.post('/auth/flow/resend', { flow: start.body.flow });
-    expect(again.body).toMatchObject({ emailSent: true, resendIn: null, limited: true });
-    ageFlow();
+    // Слишком рано — нельзя
     expect((await c.post('/auth/flow/resend', { flow: start.body.flow })).status).toBe(429);
 
-    // Новая попытка в течение 30 минут: на почту больше не отправляем
-    const mailsBefore = app.ctx.services.mail.outbox.filter((m) => m.to === email).length;
-    const next = await new Client(app).post('/auth/flow/start', { login: email });
-    expect(next.body).toMatchObject({ emailSent: false, limited: true });
-    expect(next.body.limitResetIn).toBeGreaterThan(0);
+    // Через 30 с — первый повтор уходит на почту; дальше пауза уже минутная
+    ageFlow();
+    const r1 = await c.post('/auth/flow/resend', { flow: start.body.flow });
+    expect(r1.body).toMatchObject({ emailSent: true, limited: false });
+    expect(r1.body.resendIn).toBeGreaterThan(55);
+
+    // Повтор раньше минуты — нельзя
+    expect((await c.post('/auth/flow/resend', { flow: start.body.flow })).status).toBe(429);
+
+    // Через минуту — снова можно: прежнего лимита «2 кода и ждите» больше нет
+    ageFlow();
+    ageFlow();
+    const r2 = await c.post('/auth/flow/resend', { flow: start.body.flow });
+    expect(r2.body).toMatchObject({ emailSent: true, limited: false });
 
     // «Отправить только в аккаунт» — код приходит в чат Sunnet, письма нет
-    const onlyAccount = await new Client(app).post('/auth/flow/resend', { flow: next.body.flow, to: 'account' });
+    const mailsBefore = app.ctx.services.mail.outbox.filter((m) => m.to === email).length;
+    ageFlow();
+    ageFlow();
+    const onlyAccount = await c.post('/auth/flow/resend', { flow: start.body.flow, to: 'account' });
     expect(onlyAccount.body).toMatchObject({ accountSent: true, emailSent: false });
     expect(app.ctx.services.mail.outbox.filter((m) => m.to === email).length).toBe(mailsBefore);
     const code = codeOf(lastSystem(user.id));
-    expect((await new Client(app).post('/auth/flow/code', { flow: next.body.flow, code })).body.step).toBe('password');
+    expect((await c.post('/auth/flow/code', { flow: start.body.flow, code })).body.step).toBe('password');
   });
 
   it('«Забыли пароль?»: два кода (почта + чат Sunnet) → новый пароль, повтор и подсказка', async () => {

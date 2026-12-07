@@ -1,6 +1,6 @@
 /** Глобальный поиск: люди, публикации (FTS5), публичные каналы, сообщества, хэштеги — с учётом приватности. */
 import type { SearchResults } from '@omni/shared';
-import { looksLikePhone, normalizePhone } from '@omni/shared';
+import { fixKeyboardLayout, looksLikePhone, normalizePhone } from '@omni/shared';
 import type { Db } from '../../db/index.js';
 import type { ChatsService } from '../chats/chats.service.js';
 import type { SpacesService } from '../spaces/spaces.service.js';
@@ -52,15 +52,22 @@ export class SearchService {
     }
 
     if (want('users') && !isTag) {
-      const rows = this.db.all<UserRow>(
-        `SELECT u.* FROM users u
+      const findUsers = (t: string) =>
+        this.db.all<UserRow>(
+          `SELECT u.* FROM users u
          WHERE u.deleted_at IS NULL AND (u.searchable = 1 OR u.username = :exact)
            AND (u.username LIKE :prefix ESCAPE '\\' OR u.display_name LIKE :like ESCAPE '\\')
            AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = :v AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = :v))
          ORDER BY (u.username = :exact) DESC, (SELECT COUNT(*) FROM follows f WHERE f.followee_id = u.id) DESC
          LIMIT :limit`,
-        { v: viewerId, exact: term.toLowerCase(), prefix: `${likeEscape(term.toLowerCase())}%`, like: `%${likeEscape(term)}%`, limit },
-      );
+          { v: viewerId, exact: t.toLowerCase(), prefix: `${likeEscape(t.toLowerCase())}%`, like: `%${likeEscape(t)}%`, limit },
+        );
+      let rows = findUsers(term);
+      // Забыли переключить раскладку («Fktrcfylh» вместо «Александр») — пробуем другую
+      if (!rows.length) {
+        const alt = fixKeyboardLayout(term);
+        if (alt !== term) rows = findUsers(alt);
+      }
       res.users = rows.map((r) => this.users.toSummary(r));
     }
 

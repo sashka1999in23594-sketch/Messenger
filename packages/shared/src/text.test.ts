@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { checkPasswordPolicy, passwordStrength } from './password.js';
 import { cleanText, registerSchema } from './schemas.js';
-import { extractHashtags, extractMentions, formatPhone, normalizePhone, tokenizeText } from './text.js';
+import { extractHashtags, extractMentions, fixKeyboardLayout, formatPhone, normalizePhone, tokenizeText } from './text.js';
 
 describe('text', () => {
   it('extracts hashtags in any language, ignores numbers and html entities', () => {
@@ -16,6 +16,15 @@ describe('text', () => {
     const tokens = tokenizeText('see https://example.com/x. and javascript:alert(1) #tag @user');
     expect(tokens.map((t) => t.type)).toEqual(['text', 'url', 'text', 'hashtag', 'text', 'mention']);
     expect(tokens[1]).toMatchObject({ href: 'https://example.com/x' });
+  });
+
+  it('fixes wrong keyboard layout both ways', () => {
+    expect(fixKeyboardLayout('ghbdtn')).toBe('привет');
+    expect(fixKeyboardLayout('lj,hj')).toBe('добро');
+    expect(fixKeyboardLayout('Fktrcfylh')).toBe('Александр');
+    expect(fixKeyboardLayout('ЗКШМЕ')).toBe('PRIVT'); // регистр сохраняется
+    expect(fixKeyboardLayout('alice')).toBe('фдшсу'); // латиница без смысла — просто другая раскладка
+    expect(fixKeyboardLayout('12 34')).toBe('12 34'); // цифры и пробелы не трогаем
   });
 
   it('strips bidi overrides and control chars but keeps emoji ZWJ sequences', () => {

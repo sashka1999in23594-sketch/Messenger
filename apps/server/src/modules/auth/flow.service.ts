@@ -38,8 +38,10 @@ import type { SecurityLog } from './security-log.js';
 import { maskIp, type SessionService } from './sessions.js';
 
 const SEND_WINDOW_MS = 30 * 60_000;
-const SENDS_PER_WINDOW = 2;
-const ACCOUNT_SENDS_PER_WINDOW = 5;
+// Код входа можно запрашивать повторно, сколько нужно (с паузой 30 с, затем по минуте).
+// Предел — только щадящая защита от массовой рассылки писем, без долгих блокировок.
+const SENDS_PER_WINDOW = 20;
+const ACCOUNT_SENDS_PER_WINDOW = 20;
 const RESET_WINDOW_MS = 60 * 60_000;
 const RESETS_PER_WINDOW = 4;
 const QR_TTL_MS = 2 * 60_000;
@@ -144,23 +146,30 @@ export class AuthFlowService {
     return { emailSent, accountSent: this.system.hasActiveSessions(user.id) };
   }
 
-  /** «Отправить снова» (один раз, через 30 секунд) или «Отправить только в аккаунт». */
+  /**
+   * «Отправить снова»: первый раз через 30 секунд, затем раз в минуту — сколько
+   * угодно раз (без прежней блокировки «2 кода и ждите»). «Только в аккаунт» —
+   * код приходит лишь в чат Sunnet.
+   */
   async resend(token: string, to: 'all' | 'account', meta: RequestMeta): Promise<AuthFlowState> {
     const row = this.store.get(token, 'login');
     const user = this.flowUser(row);
-    const wait = row.sent_at ? Math.ceil((row.sent_at + 30_000 - Date.now()) / 1000) : 0;
+    const cooldownMs = row.resent >= 1 ? 60_000 : 30_000;
+    const wait = row.sent_at ? Math.ceil((row.sent_at + cooldownMs - Date.now()) / 1000) : 0;
     if (wait > 0) throw new AppError(429, ErrorCode.RateLimited, `Отправить снова можно через ${wait} с`, undefined, wait);
 
     if (row.step === 'code') {
-      if (to === 'account') return this.state(token, row.id, user, await this.sendLoginCode(row, user, meta, 'account'));
-      if (row.resent >= 1) throw new AppError(429, ErrorCode.RateLimited, 'Код уже отправлялся повторно');
+      if (to === 'account') {
+        const delivery = await this.sendLoginCode(row, user, meta, 'account');
+        this.store.markResent(row);
+        return this.state(token, row.id, user, delivery);
+      }
       const delivery = await this.sendLoginCode(row, user, meta, 'all');
       if (delivery !== NOTHING) this.store.markResent(row);
       return this.state(token, row.id, user, delivery);
     }
     if (row.step === 'reset_codes') {
       if (to === 'account') throw badRequest('Для сброса пароля нужны оба кода');
-      if (row.resent >= 1) throw new AppError(429, ErrorCode.RateLimited, 'Коды уже отправлялись повторно');
       const delivery = await this.sendResetCodes(row, user, meta);
       this.store.markResent(row);
       return this.state(token, row.id, user, delivery);

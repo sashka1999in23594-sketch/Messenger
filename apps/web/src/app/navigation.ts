@@ -206,7 +206,7 @@ export const sections: NavSection[] = [
         children: [
           { id: 'messenger.contacts.following', label: 'Мои подписки', icon: UserCheck, path: '/contacts/following' },
           { id: 'messenger.contacts.followers', label: 'Подписчики', icon: Users, path: '/contacts/followers' },
-          { id: 'messenger.contacts.suggestions', label: 'Возможно, знакомы', icon: UserPlus, path: '/contacts/suggestions' },
+          { id: 'messenger.contacts.suggestions', label: 'Возможно, знакомы', icon: UserPlus, path: '/contacts/suggestions', hidden: true },
         ],
       },
     ],

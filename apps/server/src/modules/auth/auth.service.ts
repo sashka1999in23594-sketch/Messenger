@@ -23,8 +23,10 @@ import type { SecurityLog } from './security-log.js';
 import type { SessionService } from './sessions.js';
 import { APP_NAME, checkPasswordPolicy } from '@omni/shared';
 
-const LOCK_THRESHOLD = 5;
-const LOCK_MAX_MINUTES = 60;
+// Защита от перебора пароля без долгих блокировок: короткая пауза после многих
+// ошибок подряд, не дольше 10 минут (раньше доходило до часа и дольше).
+const LOCK_THRESHOLD = 8;
+const LOCK_MAX_MINUTES = 10;
 const CHALLENGE_TTL_MS = 5 * 60_000;
 const CHALLENGE_MAX_ATTEMPTS = 5;
 const RECOVERY_CODES = 10;
