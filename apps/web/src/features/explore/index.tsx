@@ -12,7 +12,7 @@ import { api } from '../../shared/api/client';
 import { flatPages, useCursorList } from '../../shared/api/query';
 import { useDebounced } from '../../shared/hooks';
 import { chatTime, cn, compactNumber, members, plural } from '../../shared/lib/format';
-import { Avatar, EmptyState, ListSkeleton, LoadMore, Verified } from '../../shared/ui';
+import { Avatar, ButtonLink, EmptyState, ListSkeleton, LoadMore, Verified } from '../../shared/ui';
 import { FollowButton } from '../feed';
 import { PostCard } from '../posts/PostCard';
 import { GridSkeleton, Tile } from '../profile/PhotoGrid';
@@ -259,8 +259,17 @@ export function SearchPage() {
           ) : empty ? (
             <EmptyState
               icon={<Search size={28} />}
-              title="Ничего не найдено"
-              text={phone ? 'Человек с таким номером не найден или скрыл возможность поиска по номеру' : `По запросу «${debounced}» ничего нет. Проверьте написание или попробуйте другие слова`}
+              title="Поищем шире"
+              text={
+                phone
+                  ? 'Человек с таким номером не найден или скрыл возможность поиска по номеру. Попробуйте поискать в интернете.'
+                  : `В Sunnet по запросу «${debounced}» ничего нет — поищем это в интернете.`
+              }
+              action={
+                <ButtonLink to={`/browser?q=${encodeURIComponent(debounced)}`} onClick={remember}>
+                  Искать «{debounced}» в интернете
+                </ButtonLink>
+              }
             />
           ) : (
             r && (
