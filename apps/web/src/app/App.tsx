@@ -56,11 +56,12 @@ function WakeSplash() {
   const sec = since ? (now - since) / 1000 : 0;
   return (
     <SunSplash
-      label="Сервер отдыхал после простоя и сейчас просыпается. Обычно это до минуты — вход сохранён."
+      label="Сервер отдыхал после простоя и сейчас просыпается. Обычно это до минуты — вход сохранён, а приложение само обновится до свежей версии прямо сейчас."
       elapsed={sec}
       stages={[
         { label: 'Интернет', state: 'done' },
         { label: 'Сервер найден', state: seen || sec > 6 ? 'done' : 'now' },
+        { label: 'Обновление приложения', state: seen || sec > 6 ? 'done' : 'now' },
         { label: 'Запуск', state: seen || sec > 6 ? 'now' : 'wait' },
         { label: 'Ваш сеанс', state: 'wait' },
       ]}

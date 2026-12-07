@@ -7,6 +7,7 @@ import { toast } from '../shared/stores/ui';
 import { confirm } from '../shared/ui/Modal';
 import { sessionEvents, startRealtime, stopRealtime } from './realtime';
 import { startKeepAwake, stopKeepAwake } from './keep-awake';
+import { checkForAppUpdate } from '../shared/lib/appUpdate';
 
 /** Вызывается после успешного входа/регистрации и при старте с живым сеансом. */
 export function enterSession(me: Me): void {
@@ -82,7 +83,9 @@ export async function bootstrapSession(): Promise<void> {
           useSession.getState().setOffline();
           return;
         }
-        // Сервер просыпается — держим экран пробуждения и пробуем снова (с нарастающей паузой)
+        // Сервер просыпается — держим экран пробуждения и пробуем снова (с нарастающей паузой).
+        // Заодно обновляем само приложение: пусть свежая версия встанет ВО ВРЕМЯ пробуждения.
+        if (attempt === 0) void checkForAppUpdate();
         useSession.getState().setWaking(true);
         await new Promise((r) => setTimeout(r, Math.min(1500 + attempt * 500, 4000)));
       }
