@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { BarChart3, BellOff, CalendarClock, Check, FileText, Image, Keyboard, Lock, Mic, Paperclip, Pencil, Reply, SendHorizontal, Smile, Trash2, Video, X } from 'lucide-react';
+import { BarChart3, BellOff, CalendarClock, Check, FileText, Image, Keyboard, Lock, Mic, Paperclip, Pencil, Plus, Reply, SendHorizontal, Smile, Trash2, Video, X } from 'lucide-react';
 import { LIMITS, type ChatMember, type ChatSummary, type MediaItem, type PollInput } from '@omni/shared';
 import { api, errorMessage, uploadFile } from '../../shared/api/client';
 import { qk } from '../../shared/api/query';
@@ -156,6 +156,7 @@ export function Composer({
   const lastTyping = useRef(0);
   const longPress = useRef<ReturnType<typeof setTimeout> | null>(null);
   const attachMenu = useMenu();
+  const plusMenu = useMenu();
   const sendMenu = useMenu();
   const enterToSend = usePrefs((s) => s.enterToSend);
   const isMobile = useIsMobile();
@@ -416,8 +417,8 @@ export function Composer({
                 <Lock size={20} />
               </span>
             ) : (
-              <IconButton label="Прикрепить" className="composer__side" onClick={(e) => attachMenu.openFromEvent(e)} disabled={!!editing}>
-                <Paperclip size={23} />
+              <IconButton label="Добавить" className="composer__side" onClick={(e) => plusMenu.openFromEvent(e)} disabled={!!editing}>
+                <Plus size={24} />
               </IconButton>
             )}
             <div className="composer__box">
@@ -480,9 +481,9 @@ export function Composer({
               >
                 {emojiOpen && isMobile ? <Keyboard size={22} /> : <Smile size={22} />}
               </IconButton>
-              {showMic && !secret && (
-                <IconButton label="Видеосообщение (кружок)" onClick={() => setRoundOpen(true)}>
-                  <Video size={22} />
+              {!secret && (
+                <IconButton label="Прикрепить файл" onClick={(e) => attachMenu.openFromEvent(e)} disabled={!!editing}>
+                  <Paperclip size={22} />
                 </IconButton>
               )}
               <input
@@ -546,8 +547,15 @@ export function Composer({
               }
             },
           },
+        ]}
+      />
+      <Menu
+        anchor={plusMenu.anchor}
+        onClose={plusMenu.close}
+        items={[
+          { label: 'Голосовое сообщение', icon: <Mic size={18} />, hidden: !!editing, onClick: () => void voice.start() },
+          { label: 'Видеосообщение (кружок)', icon: <Video size={18} />, hidden: !!editing, onClick: () => setRoundOpen(true) },
           { label: 'Опрос', icon: <BarChart3 size={18} />, hidden: !canPoll, onClick: () => setPollOpen(true) },
-          { label: 'Видеосообщение', icon: <Video size={18} />, onClick: () => setRoundOpen(true) },
         ]}
       />
       <Menu
