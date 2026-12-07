@@ -183,6 +183,29 @@ describe('пошаговый вход', () => {
     expect(r.status).toBe(429);
     expect(r.body.error.message).toMatch(/4 раза в час/);
   });
+
+  it('номер владельца площадки полностью скрыт: по нему нельзя войти и его не найти', async () => {
+    const { user, password } = await userWithEmail();
+    const phone = app.ctx.db.value<string>('SELECT phone FROM users WHERE id = :id', { id: user.id })!;
+
+    // Обычный аккаунт: по номеру можно начать вход и войти напрямую
+    expect((await new Client(app).post('/auth/flow/start', { login: phone })).status).toBe(200);
+    expect((await new Client(app).post('/auth/login', { username: phone, password })).status).toBe(200);
+
+    // Делаем аккаунт владельцем площадки — номер должен исчезнуть из системы
+    app.ctx.db.run('UPDATE users SET owner = 1 WHERE id = :id', { id: user.id });
+
+    // По номеру больше не войти ни пошаговым входом, ни напрямую
+    expect((await new Client(app).post('/auth/flow/start', { login: phone })).status).toBe(404);
+    expect((await new Client(app).post('/auth/login', { username: phone, password })).status).toBe(401);
+
+    // Но по @имени владелец входит как обычно
+    expect((await new Client(app).post('/auth/flow/start', { login: user.username })).status).toBe(200);
+
+    // В поиске по номеру владельца не найти (ищет другой пользователь)
+    const viewer = await registerUser(app);
+    expect((await viewer.client.get(`/search?type=users&q=${encodeURIComponent(phone)}`)).body.users).toEqual([]);
+  });
 });
 
 describe('вход по QR-коду', () => {

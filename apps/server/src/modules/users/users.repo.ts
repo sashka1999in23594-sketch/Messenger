@@ -45,6 +45,8 @@ export interface UserRow {
   password_hint: string | null;
   is_system: number;
   birthday_greeted_year: number | null;
+  /** Владелец площадки (первый зарегистрированный аккаунт). Номер владельца скрыт. */
+  owner: number;
 }
 
 export const DEFAULT_PRIVACY: Omit<PrivacySettings, 'isPrivate' | 'showInSearch'> = {
@@ -133,7 +135,9 @@ export class UsersRepo {
     if (login.includes('@')) return this.byVerifiedEmail(login);
     if (looksLikePhone(login)) {
       const phone = normalizePhone(login);
-      return phone ? this.byPhone(phone) : undefined;
+      const found = phone ? this.byPhone(phone) : undefined;
+      // По номеру владельца площадки войти нельзя — номер полностью скрыт.
+      return found && found.owner ? undefined : found;
     }
     return this.byUsername(login);
   }

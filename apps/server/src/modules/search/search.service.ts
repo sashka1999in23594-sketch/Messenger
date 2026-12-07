@@ -45,6 +45,8 @@ export class SearchService {
     if (want('users') && looksLikePhone(q)) {
       const phone = normalizePhone(q);
       const u = phone ? this.users.byPhone(phone) : undefined;
+      // Номер владельца площадки скрыт — по нему владельца не найти (кроме него самого).
+      if (u && u.owner && u.id !== viewerId) return res;
       if (u && (u.id === viewerId || this.policy.audienceAllows(privacyOf(u).findByPhone, u.id, viewerId)) && !this.policy.blockedEitherWay(viewerId, u.id)) {
         res.users = [this.users.toSummary(u)];
       }

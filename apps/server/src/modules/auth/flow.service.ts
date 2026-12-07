@@ -102,7 +102,10 @@ export class AuthFlowService {
     }
     if (looksLikePhone(value)) {
       const phone = normalizePhone(value);
-      return phone ? this.users.byPhone(phone) : undefined;
+      const found = phone ? this.users.byPhone(phone) : undefined;
+      // Номер владельца площадки полностью скрыт: по нему нельзя войти.
+      // Владелец входит только по @имени или почте.
+      return found && bool(found.owner) ? undefined : found;
     }
     return USERNAME_RE.test(value) ? this.users.byUsername(value) : undefined;
   }
