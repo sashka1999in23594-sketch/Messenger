@@ -585,6 +585,7 @@ export interface ChatMember {
 
 export interface PostStats {
   likes: number;
+  dislikes: number;
   comments: number;
   reposts: number;
   views: number;
@@ -592,6 +593,7 @@ export interface PostStats {
 
 export interface PostViewerState {
   liked: boolean;
+  disliked: boolean;
   bookmarked: boolean;
   reposted: boolean;
   watchLater: boolean;

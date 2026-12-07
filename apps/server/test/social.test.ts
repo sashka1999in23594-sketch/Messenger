@@ -212,6 +212,38 @@ describe('лента', () => {
     const likers = (await b.client.get(`/posts/${post.body.id}/likers`)).body.items as { id: string }[];
     expect(likers.map((u) => u.id)).toEqual([a.user.id]);
   });
+
+  it('дизлайк: взаимоисключающий с лайком, автору без уведомления', async () => {
+    const a = await registerUser(app);
+    const b = await registerUser(app);
+    const id = (await b.client.post('/posts', { kind: 'note', text: 'спорное' })).body.id;
+
+    // Лайк → дизлайк: лайк снимается
+    let p = (await a.client.post(`/posts/${id}/like`)).body;
+    expect(p.viewer).toMatchObject({ liked: true, disliked: false });
+    expect(p.stats).toMatchObject({ likes: 1, dislikes: 0 });
+
+    p = (await a.client.post(`/posts/${id}/dislike`)).body;
+    expect(p.viewer).toMatchObject({ liked: false, disliked: true });
+    expect(p.stats).toMatchObject({ likes: 0, dislikes: 1 });
+
+    // Снова лайк → дизлайк снимается
+    p = (await a.client.post(`/posts/${id}/like`)).body;
+    expect(p.viewer).toMatchObject({ liked: true, disliked: false });
+    expect(p.stats).toMatchObject({ likes: 1, dislikes: 0 });
+
+    // Дизлайк автору уведомление не шлёт
+    const before = ((await b.client.get('/notifications')).body.items as unknown[]).length;
+    p = (await a.client.post(`/posts/${id}/dislike`)).body;
+    expect(p.stats).toMatchObject({ likes: 0, dislikes: 1 });
+    const after = ((await b.client.get('/notifications')).body.items as unknown[]).length;
+    expect(after).toBe(before);
+
+    // Снятие дизлайка
+    p = (await a.client.del(`/posts/${id}/dislike`)).body;
+    expect(p.viewer.disliked).toBe(false);
+    expect(p.stats.dislikes).toBe(0);
+  });
 });
 
 describe('телефон', () => {

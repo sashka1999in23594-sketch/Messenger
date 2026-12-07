@@ -29,6 +29,7 @@ export interface PostRow {
   repost_of_id: string | null;
   comments_disabled: number;
   like_count: number;
+  dislike_count: number;
   comment_count: number;
   repost_count: number;
   view_count: number;
@@ -331,6 +332,7 @@ export class PostsService {
 
     const set = (sql: string) => new Set(this.db.all<{ id: string }>(sql, { ...list.params, v: viewerId }).map((r) => r.id));
     const liked = set(`SELECT post_id AS id FROM post_likes WHERE user_id = :v AND post_id IN (${list.sql})`);
+    const disliked = set(`SELECT post_id AS id FROM post_dislikes WHERE user_id = :v AND post_id IN (${list.sql})`);
     const bookmarked = set(`SELECT post_id AS id FROM bookmarks WHERE user_id = :v AND post_id IN (${list.sql})`);
     const later = set(`SELECT post_id AS id FROM watch_later WHERE user_id = :v AND post_id IN (${list.sql})`);
     const reminded = set(`SELECT post_id AS id FROM premiere_reminders WHERE user_id = :v AND post_id IN (${list.sql})`);
@@ -375,8 +377,8 @@ export class PostsService {
       community: r.community_id ? (communities.get(r.community_id) ?? null) : null,
       repostOf: r.repost_of_id ? (originals.get(r.repost_of_id) ?? null) : null,
       commentsDisabled: bool(r.comments_disabled),
-      stats: { likes: r.like_count, comments: r.comment_count, reposts: r.repost_count, views: r.view_count },
-      viewer: { liked: liked.has(r.id), bookmarked: bookmarked.has(r.id), reposted: reposted.has(r.id), watchLater: later.has(r.id) },
+      stats: { likes: r.like_count, dislikes: r.dislike_count, comments: r.comment_count, reposts: r.repost_count, views: r.view_count },
+      viewer: { liked: liked.has(r.id), disliked: disliked.has(r.id), bookmarked: bookmarked.has(r.id), reposted: reposted.has(r.id), watchLater: later.has(r.id) },
       premiereAt: r.premiere_at ? iso(r.premiere_at) : null,
       premiereReminder: reminded.has(r.id),
       createdAt: iso(r.created_at),
@@ -506,6 +508,9 @@ export class PostsService {
       });
       if (r.changes) {
         this.db.run('UPDATE posts SET like_count = like_count + 1 WHERE id = :p', { p: postId });
+        // Лайк и дизлайк взаимоисключающие: ставя лайк, снимаем свой дизлайк.
+        const d = this.db.run('DELETE FROM post_dislikes WHERE post_id = :p AND user_id = :u', { p: postId, u: viewerId });
+        if (d.changes) this.db.run('UPDATE posts SET dislike_count = max(dislike_count - 1, 0) WHERE id = :p', { p: postId });
         this.notifications.notify({
           userId: p.author_id,
           type: 'like',
@@ -519,6 +524,28 @@ export class PostsService {
     } else {
       const r = this.db.run('DELETE FROM post_likes WHERE post_id = :p AND user_id = :u', { p: postId, u: viewerId });
       if (r.changes) this.db.run('UPDATE posts SET like_count = max(like_count - 1, 0) WHERE id = :p', { p: postId });
+    }
+    return this.get(viewerId, postId);
+  }
+
+  /** Дизлайк поста. Автору уведомление не приходит; лайк при этом снимается. */
+  dislike(viewerId: string, postId: string, on: boolean): Post {
+    this.viewable(viewerId, postId);
+    if (on) {
+      const r = this.db.run('INSERT OR IGNORE INTO post_dislikes (post_id, user_id, created_at) VALUES (:p, :u, :now)', {
+        p: postId,
+        u: viewerId,
+        now: Date.now(),
+      });
+      if (r.changes) {
+        this.db.run('UPDATE posts SET dislike_count = dislike_count + 1 WHERE id = :p', { p: postId });
+        // Взаимоисключение: ставя дизлайк, снимаем свой лайк.
+        const l = this.db.run('DELETE FROM post_likes WHERE post_id = :p AND user_id = :u', { p: postId, u: viewerId });
+        if (l.changes) this.db.run('UPDATE posts SET like_count = max(like_count - 1, 0) WHERE id = :p', { p: postId });
+      }
+    } else {
+      const r = this.db.run('DELETE FROM post_dislikes WHERE post_id = :p AND user_id = :u', { p: postId, u: viewerId });
+      if (r.changes) this.db.run('UPDATE posts SET dislike_count = max(dislike_count - 1, 0) WHERE id = :p', { p: postId });
     }
     return this.get(viewerId, postId);
   }

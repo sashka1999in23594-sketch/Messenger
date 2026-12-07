@@ -21,6 +21,7 @@ import {
   Quote,
   Repeat2,
   Send,
+  ThumbsDown,
   Trash2,
   Users,
   VolumeX,
@@ -101,7 +102,7 @@ export function PostEmbed({ post }: { post: Post }) {
 
 /** Строка действий: лайк, комментарии, репост, отправить и закладка справа. */
 export const PostActionsBar = memo(function PostActionsBar({ post, onComment }: { post: Post; onComment?: () => void }) {
-  const { like, bookmark, repost } = usePostActions(post);
+  const { like, dislike, bookmark, repost } = usePostActions(post);
   const [quoting, setQuoting] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [pop, setPop] = useState(0);
@@ -124,6 +125,16 @@ export const PostActionsBar = memo(function PostActionsBar({ post, onComment }: 
         aria-pressed={post.viewer.liked}
       >
         <Heart key={pop} size={24} fill={post.viewer.liked ? 'currentColor' : 'none'} className={cn(pop > 0 && 'pc-act__pop')} />
+      </button>
+      <button
+        type="button"
+        className={cn('pc-act', 'pc-act--dislike', post.viewer.disliked && 'pc-act--on')}
+        onClick={() => dislike.mutate(!post.viewer.disliked)}
+        aria-label={post.viewer.disliked ? 'Убрать дизлайк' : 'Не нравится'}
+        aria-pressed={post.viewer.disliked}
+      >
+        <ThumbsDown size={22} fill={post.viewer.disliked ? 'currentColor' : 'none'} />
+        {post.stats.dislikes > 0 && <span className="pc-act__n">{compactNumber(post.stats.dislikes)}</span>}
       </button>
       <button type="button" className="pc-act" onClick={onComment ?? (() => navigate(`/post/${post.id}#comments`))} aria-label="Комментарии" disabled={post.commentsDisabled}>
         <MessageCircle size={23} style={{ transform: 'scaleX(-1)' }} />

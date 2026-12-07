@@ -406,6 +406,12 @@
 .pc-act--like:hover {
   background: var(--like-soft);
 }
+.pc-act--dislike.pc-act--on {
+  color: var(--info);
+}
+.pc-act--dislike:hover {
+  background: var(--info-soft);
+}
 .pc-act__pop {
   animation: pc-pop 450ms var(--ease-spring);
 }

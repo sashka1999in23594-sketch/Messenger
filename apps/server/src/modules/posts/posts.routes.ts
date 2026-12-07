@@ -48,6 +48,8 @@ export async function postsRoutes(app: FastifyInstance): Promise<void> {
 
   app.post<P>('/posts/:id/like', async (req) => posts.like(requireAuth(req).userId, req.params.id, true));
   app.delete<P>('/posts/:id/like', async (req) => posts.like(requireAuth(req).userId, req.params.id, false));
+  app.post<P>('/posts/:id/dislike', async (req) => posts.dislike(requireAuth(req).userId, req.params.id, true));
+  app.delete<P>('/posts/:id/dislike', async (req) => posts.dislike(requireAuth(req).userId, req.params.id, false));
   app.post<P>('/posts/:id/bookmark', async (req) => {
     posts.bookmark(requireAuth(req).userId, req.params.id, true);
     return { ok: true };

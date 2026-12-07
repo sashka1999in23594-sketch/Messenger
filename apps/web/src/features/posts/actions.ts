@@ -85,7 +85,44 @@ const LISTS: Record<'liked' | 'bookmarked' | 'watchLater', (key: readonly unknow
   watchLater: (k) => k[0] === 'library' && k[1] === 'watch-later',
 };
 
-function useToggle(post: Post, field: 'liked' | 'bookmarked' | 'watchLater', path: string, statKey?: 'likes') {
+/**
+ * Лайк и дизлайк — взаимоисключающие реакции: включая одну, гасим другую
+ * (и в отметке, и в счётчике). Истину подтверждает ответ сервера.
+ */
+function useReaction(post: Post, kind: 'like' | 'dislike') {
+  const mine = kind === 'like' ? 'liked' : 'disliked';
+  const other = kind === 'like' ? 'disliked' : 'liked';
+  const myStat = kind === 'like' ? 'likes' : 'dislikes';
+  const otherStat = kind === 'like' ? 'dislikes' : 'likes';
+  const apply = (on: boolean) =>
+    patchPostEverywhere(post.id, (p) => {
+      const clearsOther = on && p.viewer[other];
+      return {
+        ...p,
+        viewer: { ...p.viewer, [mine]: on, ...(clearsOther ? { [other]: false } : {}) },
+        stats: {
+          ...p.stats,
+          [myStat]: Math.max(0, p.stats[myStat] + (on ? 1 : -1)),
+          ...(clearsOther ? { [otherStat]: Math.max(0, p.stats[otherStat] - 1) } : {}),
+        },
+      };
+    });
+  return useMutation({
+    mutationFn: (on: boolean) => (on ? api.post(`/posts/${post.id}/${kind}`) : api.del(`/posts/${post.id}/${kind}`)),
+    onMutate: (on: boolean) => apply(on),
+    onSuccess: (data, on) => {
+      // Ответ сервера — точное состояние реакций и счётчиков.
+      if (isPost(data)) patchPostEverywhere(post.id, () => data);
+      if (kind === 'like' && !on) removePostEverywhere(post.id, LISTS.liked);
+    },
+    onError: (e, on) => {
+      apply(!on);
+      toast({ text: errorMessage(e), kind: 'error' });
+    },
+  });
+}
+
+function useToggle(post: Post, field: 'bookmarked' | 'watchLater', path: string, statKey?: 'likes') {
   const apply = (on: boolean) =>
     patchPostEverywhere(post.id, (p) => ({
       ...p,
@@ -108,7 +145,8 @@ function useToggle(post: Post, field: 'liked' | 'bookmarked' | 'watchLater', pat
 }
 
 export function usePostActions(post: Post) {
-  const like = useToggle(post, 'liked', 'like', 'likes');
+  const like = useReaction(post, 'like');
+  const dislike = useReaction(post, 'dislike');
   const bookmark = useToggle(post, 'bookmarked', 'bookmark');
   const watchLater = useToggle(post, 'watchLater', 'watch-later');
 
@@ -132,7 +170,7 @@ export function usePostActions(post: Post) {
     onError: (e) => toast({ text: errorMessage(e), kind: 'error' }),
   });
 
-  return { like, bookmark, watchLater, repost, remove };
+  return { like, dislike, bookmark, watchLater, repost, remove };
 }
 
 export function shareLink(path: string): void {

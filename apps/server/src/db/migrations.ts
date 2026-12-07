@@ -1173,4 +1173,20 @@ CREATE INDEX studio_payments_app ON studio_payments(app_id, created_at);
 CREATE INDEX studio_payments_payer ON studio_payments(payer_id, created_at);
 `,
   },
+  {
+    version: '023_post_dislikes',
+    sql: `
+-- Дизлайки постов. Автору не приходит уведомление, число видно как у лайков.
+-- Лайк и дизлайк взаимоисключающие: новый снимает противоположный.
+ALTER TABLE posts ADD COLUMN dislike_count INTEGER NOT NULL DEFAULT 0;
+
+CREATE TABLE post_dislikes (
+  post_id     TEXT NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  user_id     TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at  INTEGER NOT NULL,
+  PRIMARY KEY (post_id, user_id)
+);
+CREATE INDEX post_dislikes_user ON post_dislikes(user_id, created_at DESC);
+`,
+  },
 ];
