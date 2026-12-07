@@ -19,7 +19,9 @@ import { FlowStore, waitText, type FlowRow } from './flow-store.js';
 import type { SecurityLog } from './security-log.js';
 
 const SEND_WINDOW_MS = 30 * 60_000;
-const SENDS_PER_WINDOW = 2;
+// Код подтверждения почты можно запрашивать повторно без жёсткого лимита —
+// пауза лишь 30 с на первый повтор и далее по минуте.
+const SENDS_PER_WINDOW = 50;
 
 export class SignupService {
   constructor(
@@ -42,8 +44,13 @@ export class SignupService {
     if (this.emailTaken(email)) {
       throw conflict('Эта почта уже привязана к аккаунту — войдите в него', { email: 'Почта уже привязана к аккаунту' });
     }
-    this.mail.assertEnabled();
     const { token, row } = this.store.create('signup', { email, step: 'email_code' }, meta);
+    // Если почта на сервере не настроена — подтверждать код нечем. Не блокируем
+    // регистрацию (иначе на таком сервере вообще нельзя создать аккаунт), а сразу
+    // переходим к данным аккаунта. Почта остаётся без подтверждения по почте.
+    if (!this.mail.enabled) {
+      return this.state(token, this.store.setStep(row, 'details').id);
+    }
     await this.sendCode(row);
     return this.state(token, row.id);
   }
@@ -52,19 +59,19 @@ export class SignupService {
     const email = row.email!;
     const { count, freeIn } = this.store.sends(`email:${email}`, 'signup', SEND_WINDOW_MS);
     if (count >= SENDS_PER_WINDOW) {
-      throw new AppError(429, ErrorCode.RateLimited, `Код на этот адрес уже отправлялся дважды. Попробуйте через ${waitText(freeIn)}`, undefined, freeIn);
+      throw new AppError(429, ErrorCode.RateLimited, `Слишком много писем на этот адрес. Попробуйте через ${waitText(freeIn)}`, undefined, freeIn);
     }
     const { code } = this.store.issue(row);
     await this.mail.send(templates.signupCode(email, code));
     this.store.recordSend(`email:${email}`, 'signup');
   }
 
-  /** «Отправить снова» — один раз и не раньше чем через 30 секунд. */
+  /** «Отправить снова»: первый раз через 30 с, далее раз в минуту — без общего лимита. */
   async resend(token: string): Promise<SignupState> {
     const row = this.store.get(token, 'signup');
     if (row.step !== 'email_code') throw badRequest('Почта уже подтверждена');
-    if (row.resent >= 1) throw new AppError(429, ErrorCode.RateLimited, 'Код уже отправлялся повторно');
-    const wait = row.sent_at ? Math.ceil((row.sent_at + 30_000 - Date.now()) / 1000) : 0;
+    const cooldownMs = row.resent >= 1 ? 60_000 : 30_000;
+    const wait = row.sent_at ? Math.ceil((row.sent_at + cooldownMs - Date.now()) / 1000) : 0;
     if (wait > 0) throw new AppError(429, ErrorCode.RateLimited, `Отправить снова можно через ${wait} с`, undefined, wait);
     await this.sendCode(row);
     this.store.markResent(row);

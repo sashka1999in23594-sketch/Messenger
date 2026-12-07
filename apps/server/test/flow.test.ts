@@ -247,6 +247,14 @@ describe('пошаговая регистрация', () => {
     // Почта уже занята
     expect((await new Client(app).post('/auth/signup/start', { email })).status).toBe(409);
   });
+
+  it('почта на сервере не настроена → регистрация не блокируется, код пропускается', async () => {
+    Object.defineProperty(app.ctx.services.mail, 'enabled', { value: false, configurable: true });
+    const start = await new Client(app).post('/auth/signup/start', { email: `nomail${Date.now()}@example.com` });
+    Object.defineProperty(app.ctx.services.mail, 'enabled', { value: true, configurable: true });
+    expect(start.status).toBe(200);
+    expect(start.body.step).toBe('details'); // сразу к данным аккаунта, без шага кода
+  });
 });
 
 describe('служебный чат Sunnet', () => {

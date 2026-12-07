@@ -119,9 +119,12 @@ export function SignupFlow() {
       case 'email':
         if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setError('Проверьте адрес почты');
         return void run(async () => {
-          setState(await api.post<SignupState>('/auth/signup/start', { email: email.trim() }));
+          const s = await api.post<SignupState>('/auth/signup/start', { email: email.trim() });
+          setState(s);
           setCode('');
-          go('code');
+          // Если на сервере не настроена почта, подтверждать код нечем — сервер сразу
+          // переводит к данным аккаунта; пропускаем шаг с кодом.
+          go(s.step === 'details' ? 'phone' : 'code');
         });
       case 'code':
         return verifyCode(code);
