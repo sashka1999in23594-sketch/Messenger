@@ -5,6 +5,22 @@
   pointer-events: none;
   z-index: 1;
 }
+/* Слой-ловушка под значками — ловит рамку выделения на пустом месте */
+.dicons__catch {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  touch-action: none;
+}
+/* Синяя рамка выделения (как в Windows) */
+.dicons__band {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+  border: 1px solid color-mix(in oklab, var(--accent, #2f7cf6) 80%, white);
+  background: color-mix(in oklab, var(--accent, #2f7cf6) 22%, transparent);
+  border-radius: 2px;
+}
 .dicon {
   position: absolute;
   width: 92px;

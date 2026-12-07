@@ -7,6 +7,7 @@ import { openWeb } from '../apps/openWeb';
 import { useRef, useState, type CSSProperties } from 'react';
 import { Info, Pin, ShieldCheck, FileArchive, FileText, Film, Folder, Globe, Image as ImageIcon, Music, PenLine, Sparkles, Trash2, ExternalLink, FolderOpen } from 'lucide-react';
 import { DeskMenu, useDeskMenu } from './DeskMenu';
+import { useDesktop } from './store';
 import { openMaximized, openPath } from './fx';
 import { MENUBAR_H } from './geometry';
 import { isInternal, moveItem, openItemUrl, renameItem, trashItem, useDeskItems, type DeskItem } from './cloud';
@@ -83,12 +84,17 @@ function layout(items: DeskItem[]) {
 export function DeskIcons() {
   const items = useDeskItems().data ?? [];
   const size = useDeskPrefs((s) => s.iconSize);
+  const zoom = useDesktop((s) => s.view.zoom);
   const root = items.filter((i) => !i.parentId);
   const pos = layout(root);
-  const [sel, setSel] = useState<string | null>(null);
+  const [sel, setSel] = useState<Set<string>>(() => new Set());
   const [editing, setEditing] = useState<string | null>(null);
   const [drag, setDrag] = useState<{ id: string; dx: number; dy: number; over: string | null } | null>(null);
   const start = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  const surface = useRef<HTMLDivElement>(null);
+  // Рамка выделения (как в Windows): тянем по пустому месту — выделяем значки
+  const [band, setBand] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const bandStart = useRef<{ x: number; y: number } | null>(null);
   const menu = useDeskMenu();
   const [menuFor, setMenuFor] = useState<DeskItem | null>(null);
   const [info, setInfo] = useState<DeskItem | null>(null);
@@ -111,9 +117,49 @@ export function DeskIcons() {
 
   const onDown = (e: React.PointerEvent, item: DeskItem) => {
     if (e.button !== 0 || editing === item.id) return;
-    setSel(item.id);
+    // Клик по значку без Ctrl/Shift — выделяем только его; с ними — добавляем к выделению
+    setSel((prev) => (e.ctrlKey || e.metaKey || e.shiftKey ? new Set(prev).add(item.id) : new Set([item.id])));
     start.current = { x: e.clientX, y: e.clientY, moved: false };
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  };
+
+  // Рамка выделения: старт по пустому месту рабочего стола
+  const rectOf = (id: string) => {
+    const p = pos.get(id);
+    if (!p) return null;
+    return { left: GRID_LEFT + p.x * CELL_W, top: GRID_TOP + p.y * CELL_H, right: GRID_LEFT + p.x * CELL_W + CELL_W, bottom: GRID_TOP + p.y * CELL_H + CELL_H };
+  };
+  const bandDown = (e: React.PointerEvent) => {
+    if (e.button !== 0 || e.target !== e.currentTarget) return;
+    const box = surface.current?.getBoundingClientRect();
+    if (!box) return;
+    bandStart.current = { x: e.clientX - box.left, y: e.clientY - box.top };
+    setBand({ x: bandStart.current.x, y: bandStart.current.y, w: 0, h: 0 });
+    setSel(new Set());
+    setEditing(null);
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const bandMove = (e: React.PointerEvent) => {
+    const s = bandStart.current;
+    const box = surface.current?.getBoundingClientRect();
+    if (!s || !box) return;
+    const cx = e.clientX - box.left;
+    const cy = e.clientY - box.top;
+    const x = Math.min(s.x, cx);
+    const y = Math.min(s.y, cy);
+    const w = Math.abs(cx - s.x);
+    const h = Math.abs(cy - s.y);
+    setBand({ x, y, w, h });
+    const next = new Set<string>();
+    for (const it of root) {
+      const r = rectOf(it.id);
+      if (r && r.left < x + w && r.right > x && r.top < y + h && r.bottom > y) next.add(it.id);
+    }
+    setSel(next);
+  };
+  const bandUp = () => {
+    bandStart.current = null;
+    setBand(null);
   };
   const onMove = (e: React.PointerEvent, item: DeskItem) => {
     const s = start.current;
@@ -140,6 +186,18 @@ export function DeskIcons() {
 
   return (
     <div className={`dicons dicons--${size}`} aria-label="Файлы рабочего стола">
+      {/* Слой-ловушка для рамки выделения: ловит перетаскивание по пустому месту.
+          При отдалённом столе уступает место перетаскиванию обоев (pointer-events убираем). */}
+      <div
+        ref={surface}
+        className="dicons__catch"
+        style={zoom !== 1 ? { pointerEvents: 'none' } : undefined}
+        onPointerDown={bandDown}
+        onPointerMove={band ? bandMove : undefined}
+        onPointerUp={band ? bandUp : undefined}
+        onPointerCancel={bandUp}
+      />
+      {band && <span className="dicons__band" style={{ left: band.x, top: band.y, width: band.w, height: band.h }} aria-hidden />}
       <SystemIcons />
       {root.map((item, i) => {
         const p = pos.get(item.id)!;
@@ -148,7 +206,7 @@ export function DeskIcons() {
           <button
             key={item.id}
             type="button"
-            className={`dicon dicon--${item.kind}${sel === item.id ? ' is-sel' : ''}${dragging ? ' is-drag' : ''}${drag?.over === item.id ? ' is-target' : ''}`}
+            className={`dicon dicon--${item.kind}${sel.has(item.id) ? ' is-sel' : ''}${dragging ? ' is-drag' : ''}${drag?.over === item.id ? ' is-target' : ''}`}
             data-folder={item.kind === 'folder' ? item.id : undefined}
             style={
               {
@@ -165,12 +223,20 @@ export function DeskIcons() {
             onKeyDown={(e) => {
               if (e.key === 'Enter') open(item);
               else if (e.key === 'F2') setEditing(item.id);
-              else if (e.key === 'Delete') void trashItem(item);
+              else if (e.key === 'Delete') {
+                // Удаляем всё выделенное (или хотя бы этот значок)
+                const ids = sel.has(item.id) && sel.size > 1 ? [...sel] : [item.id];
+                for (const id of ids) {
+                  const it = root.find((r) => r.id === id);
+                  if (it) void trashItem(it);
+                }
+              }
             }}
             onContextMenu={(e) => {
               e.preventDefault();
               e.stopPropagation();
-              setSel(item.id);
+              // Если значок не в выделении — выделяем только его; иначе оставляем группу
+              setSel((prev) => (prev.has(item.id) ? prev : new Set([item.id])));
               setMenuFor(item);
               menu.open({ x: e.clientX, y: e.clientY });
             }}
@@ -213,7 +279,19 @@ export function DeskIcons() {
                 'separator',
                 { label: 'Переименовать', icon: <PenLine size={18} />, hint: 'F2', onClick: () => setEditing(menuFor.id) },
                 { label: 'Информация', icon: <Info size={18} />, onClick: () => setInfo(menuFor) },
-                { label: 'В корзину', icon: <Trash2 size={18} />, hint: 'Delete', danger: true, onClick: () => void trashItem(menuFor) },
+                {
+                  label: sel.has(menuFor.id) && sel.size > 1 ? `В корзину (${sel.size})` : 'В корзину',
+                  icon: <Trash2 size={18} />,
+                  hint: 'Delete',
+                  danger: true,
+                  onClick: () => {
+                    const ids = sel.has(menuFor.id) && sel.size > 1 ? [...sel] : [menuFor.id];
+                    for (const id of ids) {
+                      const it = root.find((r) => r.id === id);
+                      if (it) void trashItem(it);
+                    }
+                  },
+                },
               ]
             : []
         }
