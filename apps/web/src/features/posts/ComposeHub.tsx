@@ -5,7 +5,7 @@
  */
 import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
-import { Clapperboard, Clock3, Film } from 'lucide-react';
+import { Clapperboard, Clock3, Film, X } from 'lucide-react';
 import { Sheet } from '../misc/kit';
 import { Button } from '../../shared/ui';
 import { cn } from '../../shared/lib/format';
@@ -42,14 +42,19 @@ export function ComposeHub({ onClose }: { onClose: () => void }) {
     navigate(path);
   };
   return (
-    <Sheet open full locked onClose={onClose} className="cmp-sheet">
+    <Sheet open locked onClose={onClose} className="cmp-sheet">
       <div className="compose-hub">
-        <div className="compose-hub__tabs" role="tablist" aria-label="Что опубликовать">
-          {TABS.map((t) => (
-            <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={cn('compose-hub__tab', tab === t.id && 'is-on')} onClick={() => setTab(t.id)}>
-              {t.label}
-            </button>
-          ))}
+        <div className="compose-hub__bar">
+          <div className="compose-hub__tabs" role="tablist" aria-label="Что опубликовать">
+            {TABS.map((t) => (
+              <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={cn('compose-hub__tab', tab === t.id && 'is-on')} onClick={() => setTab(t.id)}>
+                {t.label}
+              </button>
+            ))}
+          </div>
+          <button type="button" className="compose-hub__x" onClick={onClose} aria-label="Закрыть">
+            <X size={18} />
+          </button>
         </div>
         {tab === 'post' && <PostComposer variant="sheet" autoFocus onCancel={onClose} onDone={onClose} />}
         {tab === 'video' && (
