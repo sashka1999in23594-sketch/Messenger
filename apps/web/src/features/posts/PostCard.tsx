@@ -134,8 +134,8 @@ export const PostActionsBar = memo(function PostActionsBar({ post, onComment }: 
         aria-label={post.viewer.disliked ? 'Убрать дизлайк' : 'Не нравится'}
         aria-pressed={post.viewer.disliked}
       >
+        {/* Счётчик дизлайков намеренно не показываем — виден только самому автору неинтересно */}
         <ThumbsDown size={22} fill={post.viewer.disliked ? 'currentColor' : 'none'} />
-        {post.stats.dislikes > 0 && <span className="pc-act__n">{compactNumber(post.stats.dislikes)}</span>}
       </button>
       <button type="button" className="pc-act" onClick={onComment ?? (() => navigate(`/post/${post.id}#comments`))} aria-label="Комментарии" disabled={post.commentsDisabled}>
         <MessageCircle size={23} style={{ transform: 'scaleX(-1)' }} />
