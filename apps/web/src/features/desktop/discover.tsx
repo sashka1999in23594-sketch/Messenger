@@ -5,7 +5,9 @@
  *  2. Кандидаты — пункты навигации, которыми он ещё не пользовался.
  *  3. Оценка = интерес к своему разделу + интерес к связанным разделам + новизна;
  *     «Не интересно» на неделю приглушает весь раздел.
- * Карточка появляется не чаще раза в 8 минут активной работы и не поверх полноэкранного окна.
+ * Сами по себе карточки больше не всплывают — это раздражало. Подсказку можно
+ * показать только вручную: по событию `sunnet:discover` (например, из меню).
+ * Учёт открытых разделов при этом продолжает работать, чтобы подсказка была к месту.
  */
 import { useEffect, useState } from 'react';
 import { Sparkles, X } from 'lucide-react';
@@ -26,7 +28,6 @@ interface Usage {
   updatedAt: number;
 }
 const KEY = 'sunnet-discover';
-const EVERY_MS = 8 * 60_000;
 const DECAY_DAYS = 14;
 
 /** Какие разделы «рядом»: интерес к одному поднимает подсказки из другого. */
@@ -120,27 +121,20 @@ export function DiscoverCard() {
         noteVisit(a.path);
       }
     });
-    const tick = () => {
+    // Подсказка показывается только по явному запросу (событие `sunnet:discover`),
+    // никаких всплытий по таймеру — чтобы не мешать работе.
+    const onDemand = () => {
       const u = read();
-      const st = useDesktop.getState();
-      const a = activeWin(st.wins);
-      if (document.hidden || a?.max || Date.now() - u.shownAt < EVERY_MS) return;
       const p = pickFeature(u);
       if (!p) return;
       u.shownAt = Date.now();
       save(u);
       setPick(p);
     };
-    const t = setInterval(tick, 30_000);
-    // Первая подсказка — через минуту после входа
-    const first = setTimeout(() => {
-      const u = read();
-      if (Date.now() - u.shownAt > 60_000) tick();
-    }, 60_000);
+    window.addEventListener('sunnet:discover', onDemand);
     return () => {
       unsub();
-      clearInterval(t);
-      clearTimeout(first);
+      window.removeEventListener('sunnet:discover', onDemand);
     };
   }, []);
   if (!pick) return null;
