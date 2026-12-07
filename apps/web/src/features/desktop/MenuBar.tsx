@@ -178,7 +178,13 @@ export function MenuBar() {
           Окно
         </button>
       </div>
-      <span className="menubar__spacer" aria-hidden />
+      <div className="menubar__center">
+        <button type="button" className="menubar__search" onClick={() => useUi.getState().setPalette(true)} aria-label={`Поиск в ${brand}`} title="Поиск везде">
+          <Search size={14} />
+          <span>Поиск</span>
+          <kbd className="menubar__kbd">{isMac ? '⌘K' : 'Ctrl K'}</kbd>
+        </button>
+      </div>
       <div className="menubar__right">
         {offline && (
           <span className="menubar__offline" title="Нет соединения — переподключаемся">

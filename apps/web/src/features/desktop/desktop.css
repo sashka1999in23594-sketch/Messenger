@@ -1117,6 +1117,12 @@ body:has(.desk:not(.desk--wp-aurora)) .aurora {
 .menubar__spacer {
   flex: 1;
 }
+.menubar__center {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+}
 .dock-sun {
   position: relative;
   display: grid;

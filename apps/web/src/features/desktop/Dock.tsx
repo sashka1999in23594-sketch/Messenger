@@ -3,8 +3,9 @@
  * точка под значком — раздел открыт, справа — свёрнутые окна и аватар.
  * Увеличение считается напрямую в стилях элементов, без перерисовки React.
  */
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppWindow, EyeOff, PinOff, ShieldCheck, SquarePlus, X } from 'lucide-react';
+import { ComposeHub } from '../posts/ComposeHub';
 import { useBadge } from '../../app/layout/Rail';
 import { cn } from '../../shared/lib/format';
 import { AccountMenu, MeAvatar } from './Account';
@@ -15,7 +16,6 @@ import { DeskMenu, useDeskMenu, type DeskMenuEntry } from './DeskMenu';
 import { activate, bounce, closeWindows, dockEls, minimizeWindow, motionOn, openPath } from './fx';
 import { activeWin, useDesktop } from './store';
 import { SunBurst } from '../../shared/ui/SunBurst';
-import { useUi } from '../../shared/stores/ui';
 
 const MAX_SCALE = 1.62;
 
@@ -185,24 +185,25 @@ function DockAccount() {
  */
 function DockSun() {
   const tile = useRef<HTMLSpanElement | null>(null);
-  const open = useUi((s) => s.paletteOpen);
+  const [composing, setComposing] = useState(false);
   return (
-    <div className={cn('dock-item', 'dock-item--sun', open && 'dock-item--running')} data-mag>
+    <div className={cn('dock-item', 'dock-item--sun', composing && 'dock-item--running')} data-mag>
       <button
         type="button"
         className="dock-item__btn"
         onClick={() => {
           bounce(tile.current);
-          useUi.getState().setPalette(!useUi.getState().paletteOpen);
+          setComposing(true);
         }}
-        aria-label="Найти всё"
+        aria-label="Выложить"
       >
         <span ref={tile} className="dock-item__tile dock-sun">
           <SunBurst size={48} spin />
         </span>
       </button>
       <span className="dock-item__dot" aria-hidden />
-      <Tip>Найти всё · Ctrl K</Tip>
+      <Tip>Выложить</Tip>
+      {composing && <ComposeHub onClose={() => setComposing(false)} />}
     </div>
   );
 }
