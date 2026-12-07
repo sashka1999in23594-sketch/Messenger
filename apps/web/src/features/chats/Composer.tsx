@@ -145,7 +145,8 @@ export function Composer({
   const [text, setText] = useState(() => drafts.get(chat.id) ?? '');
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [emojiOpen, setEmojiOpen] = useState(false);
-  const [pollOpen, setPollOpen] = useState(false);
+  // null — закрыт; true — анонимный опрос; false — публичный
+  const [pollOpen, setPollOpen] = useState<null | boolean>(null);
   const [scheduling, setScheduling] = useState<ComposerSubmit | null>(null);
   const [roundOpen, setRoundOpen] = useState(false);
   const [caret, setCaret] = useState(0);
@@ -555,7 +556,8 @@ export function Composer({
         items={[
           { label: 'Голосовое сообщение', icon: <Mic size={18} />, hidden: !!editing, onClick: () => void voice.start() },
           { label: 'Видеосообщение (кружок)', icon: <Video size={18} />, hidden: !!editing, onClick: () => setRoundOpen(true) },
-          { label: 'Опрос', icon: <BarChart3 size={18} />, hidden: !canPoll, onClick: () => setPollOpen(true) },
+          { label: 'Опрос · публичный', icon: <BarChart3 size={18} />, hidden: !canPoll, onClick: () => setPollOpen(false) },
+          { label: 'Опрос · анонимный', icon: <BarChart3 size={18} />, hidden: !canPoll, onClick: () => setPollOpen(true) },
         ]}
       />
       <Menu
@@ -566,7 +568,7 @@ export function Composer({
           { label: 'Отправить позже…', icon: <CalendarClock size={18} />, hidden: secret, onClick: () => setScheduling(collect()) },
         ]}
       />
-      {pollOpen && <PollDialog onClose={() => setPollOpen(false)} onCreate={onPoll} />}
+      {pollOpen !== null && <PollDialog initialAnonymous={pollOpen} onClose={() => setPollOpen(null)} onCreate={onPoll} />}
       {scheduling && (
         <ScheduleDialog
           onClose={() => setScheduling(null)}

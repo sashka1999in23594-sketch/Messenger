@@ -15,10 +15,10 @@ export const scheduledKey = (chatId: string) => ['scheduled', chatId] as const;
 /** Выбор времени — общий компонент */
 export { ScheduleDialog } from '../../shared/ui';
 
-export function PollDialog({ onClose, onCreate }: { onClose: () => void; onCreate: (poll: PollInput) => Promise<void> }) {
+export function PollDialog({ onClose, onCreate, initialAnonymous = true }: { onClose: () => void; onCreate: (poll: PollInput) => Promise<void>; initialAnonymous?: boolean }) {
   const [question, setQuestion] = useState('');
   const [options, setOptions] = useState(['', '']);
-  const [anonymous, setAnonymous] = useState(true);
+  const [anonymous, setAnonymous] = useState(initialAnonymous);
   const [multiple, setMultiple] = useState(false);
   const [quiz, setQuiz] = useState(false);
   const [correct, setCorrect] = useState(0);
