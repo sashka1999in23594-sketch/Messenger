@@ -349,13 +349,13 @@ describe('звонки', () => {
     expect((await a.client.get(`/calls/rooms/${room.body.id}`)).body.status).toBe('ended');
   });
 
-  it('групповой звонок: не больше 50 человек, заблокировавшего не позвать', async () => {
+  it('групповой звонок: не больше 200 человек, заблокировавшего не позвать', async () => {
     const a = await registerUser(app);
     const b = await registerUser(app);
     await b.client.post(`/users/${a.user.id}/block`);
     expect((await a.client.post('/calls/rooms', { userIds: [b.user.id] })).status).toBe(400);
     expect((await a.client.post('/calls/rooms', { usernames: ['nobody_here_xyz'] })).status).toBe(400);
-    const many = Array.from({ length: 50 }, (_, i) => `user_${i}`);
+    const many = Array.from({ length: 200 }, (_, i) => `user_${i}`);
     expect((await a.client.post('/calls/rooms', { usernames: many })).status).toBe(400);
   });
 
