@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Bookmark, CheckCircle2, Flame, Hash, Heart, ImagePlus, Newspaper, TrendingUp, X } from 'lucide-react';
@@ -23,15 +23,12 @@ export function PostList({
   queryKey,
   path,
   empty,
-  suggestAfter,
   endNote,
 }: {
   queryKey: readonly unknown[];
   path: string;
   empty?: React.ReactNode;
-  /** После какой публикации показать «Рекомендации для вас» (только на узком экране) */
-  suggestAfter?: number;
-  /** Подпись в конце ленты */
+  /** Подпись в конце ленты + предложение кого добавить */
   endNote?: boolean;
 }) {
   const list = useCursorList<Post>(queryKey, path, { limit: 20 });
@@ -48,21 +45,22 @@ export function PostList({
   if (!items.length) return <>{empty ?? <EmptyState icon={<Newspaper size={28} />} title="Пока пусто" text="Подпишитесь на интересных людей — их публикации появятся здесь" />}</>;
   return (
     <>
-      {items.map((p, i) => (
-        <Fragment key={p.id}>
-          <PostCard post={p} />
-          {suggestAfter !== undefined && i === suggestAfter && <SuggestStrip />}
-        </Fragment>
+      {items.map((p) => (
+        <PostCard key={p.id} post={p} />
       ))}
       <LoadMore hasMore={!!list.hasNextPage} loading={list.isFetchingNextPage} onLoad={() => void list.fetchNextPage()} />
       {endNote && !list.hasNextPage && (
-        <div className="feed-end">
-          <span className="feed-end__icon">
-            <CheckCircle2 size={28} />
-          </span>
-          <b>Вы всё посмотрели</b>
-          <span>Новые публикации появятся здесь — потяните ленту вниз, чтобы обновить</span>
-        </div>
+        <>
+          <div className="feed-end">
+            <span className="feed-end__icon">
+              <CheckCircle2 size={28} />
+            </span>
+            <b>Вы всё посмотрели</b>
+            <span>Новые публикации появятся здесь — потяните ленту вниз, чтобы обновить</span>
+          </div>
+          {/* По промту: в конце ленты предлагаем кого добавить */}
+          <SuggestStrip title="Кого добавить" />
+        </>
       )}
     </>
   );
@@ -131,16 +129,16 @@ export function WhoToFollow({ limit = 5 }: { limit?: number }) {
   );
 }
 
-/** «Рекомендации для вас» — карточки людей с горизонтальной прокруткой (в ленте на телефоне). */
-function SuggestStrip() {
+/** Карточки людей, кого можно добавить — показываем в конце ленты. */
+function SuggestStrip({ title = 'Кого добавить' }: { title?: string }) {
   const q = useQuery({ queryKey: ['suggestions'], queryFn: () => api.get<{ items: UserSummary[] }>('/users/suggestions') });
   const [closed, setClosed] = useState<string[]>([]);
   const items = (q.data?.items ?? []).filter((u) => !closed.includes(u.id));
   if (!items.length) return null;
   return (
-    <section className="feed-suggest" aria-label="Рекомендации">
+    <section className="feed-suggest" aria-label={title}>
       <div className="pk-group-title">
-        <span>Рекомендации для вас</span>
+        <span>{title}</span>
         <Link to="/contacts/suggestions">Все</Link>
       </div>
       <div className="feed-suggest__row">
@@ -264,12 +262,8 @@ export function FeedPage({ mode }: { mode: keyof typeof MODES }) {
               <StoriesBar />
             </div>
             <ComposeEntry />
-            <PostList queryKey={qk.feed(apiMode, 'all')} path={`/feed/${apiMode}?kind=all`} suggestAfter={2} endNote />
+            <PostList queryKey={qk.feed(apiMode, 'all')} path={`/feed/${apiMode}?kind=all`} endNote />
           </div>
-          <aside>
-            <TrendsBox />
-            <WhoToFollow />
-          </aside>
         </div>
       </div>
     </div>
@@ -334,10 +328,6 @@ export function PostPage() {
               </>
             )}
           </div>
-          <aside>
-            <WhoToFollow />
-            <TrendsBox limit={5} />
-          </aside>
         </div>
       </div>
     </div>

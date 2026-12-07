@@ -739,7 +739,7 @@
 /* ─── Лента: колонка и правая панель ─── */
 .feed-layout {
   display: grid;
-  grid-template-columns: minmax(0, var(--feed-max)) 320px;
+  grid-template-columns: minmax(0, var(--feed-max));
   justify-content: center;
   gap: var(--space-6);
   padding: 0 var(--space-5);
