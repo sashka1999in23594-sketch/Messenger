@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
-import { ArrowLeft, ArrowRight, Bookmark, BookmarkCheck, CloudDownload, ExternalLink, EyeOff, History, Lock, Plus, RotateCw, Search, Trash2, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Bookmark, BookmarkCheck, CloudDownload, ExternalLink, EyeOff, History, Lock, MoreVertical, Plane, Plus, RotateCw, Search, Trash2, X } from 'lucide-react';
 import { api, errorMessage } from '../../shared/api/client';
 import { toast } from '../../shared/stores/ui';
 import { createItem } from '../desktop/cloud';
@@ -64,14 +64,52 @@ export function BrowserPage() {
   const [history, setHistory] = useState<Visit[]>(() => read('sunnet-browser-history', []));
   const [panel, setPanel] = useState<'none' | 'history' | 'bookmarks' | 'downloads'>('none');
   const [downloads, setDownloads] = useState<{ name: string; state: 'loading' | 'done' | 'error'; text?: string }[]>([]);
+  const [queries, setQueries] = useState<string[]>(() => read('sunnet-browser-queries', []));
+  const [menu, setMenu] = useState(false);
+  const [sugOpen, setSugOpen] = useState(false);
   const tab = tabs.find((t) => t.id === activeId) ?? tabs[0]!;
   const [address, setAddress] = useState('');
   useEffect(() => setAddress(tab.url ?? tab.query ?? ''), [tab.id, tab.url, tab.query]);
 
+  // Подсказки адресной строки: недавние запросы, история и закладки по вводу
+  const suggestions = useMemo(() => {
+    const q = address.trim().toLowerCase();
+    if (!q || q === (tab.url ?? '').toLowerCase() || q === (tab.query ?? '').toLowerCase()) return [];
+    const seen = new Set<string>();
+    const out: { kind: 'query' | 'site'; text: string; sub?: string }[] = [];
+    for (const x of queries) if (x.toLowerCase().includes(q) && !seen.has(x)) (seen.add(x), out.push({ kind: 'query', text: x }));
+    for (const v of [...history, ...bookmarks]) if (!seen.has(v.url) && (v.url.toLowerCase().includes(q) || v.title.toLowerCase().includes(q))) (seen.add(v.url), out.push({ kind: 'site', text: v.url, sub: v.title }));
+    return out.slice(0, 7);
+  }, [address, queries, history, bookmarks, tab.url, tab.query]);
+
   const patch = (id: string, f: (t: Tab) => Tab) => setTabs((ts) => ts.map((t) => (t.id === id ? f(t) : t)));
+  const rememberQuery = (q: string) => {
+    if (tab.private) return;
+    const next = [q, ...queries.filter((x) => x !== q)].slice(0, 50);
+    setQueries(next);
+    write('sunnet-browser-queries', next);
+  };
+  const clearHistory = (span: 'hour' | 'today' | 'all') => {
+    let cut = 0;
+    if (span === 'hour') cut = Date.now() - 3_600_000;
+    else if (span === 'today') {
+      const d = new Date();
+      d.setHours(0, 0, 0, 0);
+      cut = d.getTime();
+    }
+    const next = span === 'all' ? [] : history.filter((v) => v.at < cut);
+    setHistory(next);
+    write('sunnet-browser-history', next);
+    if (span === 'all') {
+      setQueries([]);
+      write('sunnet-browser-queries', []);
+    }
+  };
   const go = (input: string) => {
     const r = resolve(input);
     if (!r.url && !r.query) return;
+    setSugOpen(false);
+    if (r.query) rememberQuery(r.query.trim());
     // В приложении для компьютера сайт открывается во встроенном браузере Sunnet —
     // там работают все сайты, вход, видео, а скачанное уходит в облако
     if (r.url && isDesktopApp()) {
@@ -181,7 +219,28 @@ export function BrowserPage() {
         </button>
         <label className="brw__address">
           {tab.url ? <Lock size={14} className="brw__lock" /> : <Search size={14} />}
-          <input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Введите запрос или адрес сайта" aria-label="Адрес или запрос" spellCheck={false} />
+          <input
+            value={address}
+            onChange={(e) => (setAddress(e.target.value), setSugOpen(true))}
+            onFocus={() => setSugOpen(true)}
+            onBlur={() => setTimeout(() => setSugOpen(false), 120)}
+            placeholder="Введите запрос или адрес сайта"
+            aria-label="Адрес или запрос"
+            spellCheck={false}
+          />
+          {sugOpen && suggestions.length > 0 && (
+            <ul className="brw__suggest" role="listbox">
+              {suggestions.map((s) => (
+                <li key={s.kind + s.text}>
+                  <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => go(s.text)}>
+                    {s.kind === 'query' ? <History size={14} /> : <Search size={14} />}
+                    <span className="brw__suggest-text">{s.kind === 'query' ? s.text : (s.sub ?? s.text)}</span>
+                    {s.kind === 'site' && <span className="brw__suggest-url">{s.text.replace(/^https:\/\//, '')}</span>}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
         </label>
         <button type="button" aria-label={marked ? 'Убрать из закладок' : 'В закладки'} disabled={!tab.url} onClick={toggleMark} className={marked ? 'is-on' : ''}>
           {marked ? <BookmarkCheck size={17} /> : <Bookmark size={17} />}
@@ -189,12 +248,38 @@ export function BrowserPage() {
         <button type="button" aria-label="Скачать на рабочий стол" title="Скачать файл по этой ссылке на рабочий стол" disabled={!tab.url} onClick={() => tab.url && void download(tab.url)}>
           <CloudDownload size={17} />
         </button>
-        <button type="button" aria-label="История" onClick={() => setPanel(panel === 'history' ? 'none' : 'history')}>
-          <History size={17} />
-        </button>
-        <button type="button" aria-label="Закладки" onClick={() => setPanel(panel === 'bookmarks' ? 'none' : 'bookmarks')}>
-          <Bookmark size={17} />
-        </button>
+        <div className="brw__more">
+          <button type="button" aria-label="Меню браузера" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)} className={menu ? 'is-on' : ''}>
+            <MoreVertical size={17} />
+          </button>
+          {menu && (
+            <>
+              <div className="brw__menu-scrim" onClick={() => setMenu(false)} aria-hidden />
+              <div className="brw__menu" role="menu">
+                <button type="button" role="menuitem" onClick={() => (setPanel('history'), setMenu(false))}>
+                  <History size={16} /> История
+                </button>
+                <button type="button" role="menuitem" onClick={() => (setPanel('bookmarks'), setMenu(false))}>
+                  <Bookmark size={16} /> Закладки
+                </button>
+                <button type="button" role="menuitem" onClick={() => (setPanel('downloads'), setMenu(false))}>
+                  <CloudDownload size={16} /> Загрузки
+                </button>
+                <div className="brw__menu-sep" aria-hidden />
+                <span className="brw__menu-head">Очистить историю</span>
+                <button type="button" role="menuitem" onClick={() => (clearHistory('hour'), setMenu(false))}>
+                  <Trash2 size={16} /> За последний час
+                </button>
+                <button type="button" role="menuitem" onClick={() => (clearHistory('today'), setMenu(false))}>
+                  <Trash2 size={16} /> За сегодня
+                </button>
+                <button type="button" role="menuitem" onClick={() => (clearHistory('all'), setMenu(false))}>
+                  <Trash2 size={16} /> За всё время
+                </button>
+              </div>
+            </>
+          )}
+        </div>
       </form>
 
       <div className="brw__body">
@@ -210,7 +295,7 @@ export function BrowserPage() {
             <header>
               <b>{{ history: 'История', bookmarks: 'Закладки', downloads: 'Загрузки' }[panel]}</b>
               {panel === 'history' && history.length > 0 && (
-                <button type="button" onClick={() => (setHistory([]), write('sunnet-browser-history', []))}>
+                <button type="button" onClick={() => clearHistory('all')}>
                   <Trash2 size={14} /> Очистить
                 </button>
               )}
@@ -354,9 +439,17 @@ function Results({ q, onOpen, onDownload }: { q: string; onOpen: (u: string) => 
 
 /** Сайт внутри: в изоляции (sandbox). Многие сайты запрещают показ внутри — тогда открываем отдельно. */
 function Site({ url }: { url: string }) {
+  const [loading, setLoading] = useState(true);
+  useEffect(() => setLoading(true), [url]);
   return (
     <div className="brw-site">
-      <iframe src={url} title={url} sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerPolicy="strict-origin-when-cross-origin" />
+      {loading && (
+        <div className="brw-fly" role="status" aria-label="Загружаем страницу">
+          <span className="brw-fly__trail" aria-hidden />
+          <Plane className="brw-fly__plane" size={18} aria-hidden />
+        </div>
+      )}
+      <iframe src={url} title={url} onLoad={() => setLoading(false)} sandbox="allow-scripts allow-forms allow-same-origin allow-popups allow-popups-to-escape-sandbox" referrerPolicy="strict-origin-when-cross-origin" />
       <div className="brw-site__hint">
         Страница пустая? Сайт запрещает показ внутри других приложений.{' '}
         <a href={url} target="_blank" rel="noopener noreferrer">
