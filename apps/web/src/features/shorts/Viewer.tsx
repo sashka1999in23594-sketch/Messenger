@@ -31,6 +31,20 @@ const TABS: { mode: FeedMode; label: string; to: string }[] = [
   { mode: 'trending', label: 'Популярные', to: '/reels/popular' },
 ];
 
+/** Сколько раз лента Reels повторяется по кругу, когда новые ролики кончились. */
+const MAX_REEL_LOOPS = 40;
+/** Перемешивание с фиксированным зерном — порядок круга стабилен между перерисовками. */
+function reshuffleReels<T>(arr: T[], seed: number): T[] {
+  const a = arr.slice();
+  let s = (seed * 2654435761) >>> 0;
+  for (let i = a.length - 1; i > 0; i--) {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    const j = s % (i + 1);
+    [a[i], a[j]] = [a[j]!, a[i]!];
+  }
+  return a;
+}
+
 /** Узко — во весь экран; широко — ролик по центру; очень широко — комментарии сбоку. */
 function layoutFor(width: number): Layout {
   if (width >= 1000) return 'side';
@@ -213,7 +227,11 @@ function Feed({ mode, from, start, pool, layout, rootRef, onClean, onSheet, onAc
   const first = useQuery({ queryKey: qk.post(start ?? ''), queryFn: () => api.get<Post>(`/posts/${start}`), enabled: !!start && !from });
   const items = flatPages(list.data);
   const lead = !from && first.data?.kind === 'short' ? first.data : null;
-  const all = lead ? [lead, ...items.filter((p) => p.id !== lead.id)] : items;
+  const base = lead ? [lead, ...items.filter((p) => p.id !== lead.id)] : items;
+  // Новые ролики кончились — крутим те же по кругу (только в общей ленте, не в «Моих»)
+  const [loops, setLoops] = useState(0);
+  const canLoop = !from && !list.hasNextPage && base.length > 0;
+  const all = canLoop ? [...base, ...Array.from({ length: loops }, (_, n) => reshuffleReels(base, n + 1)).flat()] : base;
   const total = all.length;
 
   const scroller = useRef<HTMLDivElement>(null);
@@ -260,10 +278,12 @@ function Feed({ mode, from, start, pool, layout, rootRef, onClean, onSheet, onAc
   const activePost = all[active];
   useEffect(() => onActive?.(activePost), [activePost, onActive]);
 
-  // Подгрузка заранее, за три ролика до конца
+  // Подгрузка заранее, за три ролика до конца; ролики кончились — добавляем ещё один круг
   useEffect(() => {
-    if (active >= total - 3 && list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
-  }, [active, total, list.hasNextPage, list.isFetchingNextPage]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (active < total - 3) return;
+    if (list.hasNextPage && !list.isFetchingNextPage) void list.fetchNextPage();
+    else if (canLoop && loops < MAX_REEL_LOOPS) setLoops((l) => l + 1);
+  }, [active, total, list.hasNextPage, list.isFetchingNextPage, canLoop, loops]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Окно свёрнуто, ушло за край стола или вкладка в фоне — пауза
   useEffect(() => {
@@ -393,7 +413,7 @@ function Feed({ mode, from, start, pool, layout, rootRef, onClean, onSheet, onAc
       <div className="rl-feed" ref={scroller} onScroll={onScroll} aria-label="Reels" aria-roledescription="карусель">
         {all.map((p, i) => (
           <ReelSlide
-            key={p.id}
+            key={i < base.length ? p.id : `loop-${i}`}
             post={p}
             index={i}
             status={status(i)}
@@ -406,7 +426,7 @@ function Feed({ mode, from, start, pool, layout, rootRef, onClean, onSheet, onAc
           />
         ))}
         <section className="rl-slide rl-slide--end" aria-label="Конец ленты">
-          {list.hasNextPage || list.isFetchingNextPage ? (
+          {list.hasNextPage || list.isFetchingNextPage || (canLoop && loops < MAX_REEL_LOOPS) ? (
             <span className="rl-spinner rl-spinner--static" role="status" aria-label="Загружаем ещё" />
           ) : (
             <div className="rl-message">
