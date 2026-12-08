@@ -154,6 +154,12 @@
 }
 .apps-row__name {
   font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.apps-row__name .verified {
+  flex: none;
 }
 .apps-row__desc {
   font-size: var(--fs-sm);

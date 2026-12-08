@@ -12,6 +12,7 @@ import { openPath } from '../desktop/fx';
 import { installHistory, openInstaller } from './Installer';
 import { toast } from '../../shared/stores/ui';
 import { openWeb } from './openWeb';
+import { Verified } from '../../shared/ui/Avatar';
 import { CATALOG, CATEGORIES, type CatalogApp } from './catalog';
 import './apps.css';
 
@@ -69,7 +70,10 @@ function AppRow({ a, i }: { a: CatalogApp; i: number }) {
         {CAT_ICON[a.cat] ?? a.name.slice(0, 1)}
       </span>
       <span className="apps-row__text">
-        <span className="apps-row__name">{a.name}</span>
+        <span className="apps-row__name">
+          {a.name}
+          <Verified size={15} />
+        </span>
         <span className="apps-row__desc">{a.desc}</span>
         <span className={`apps-row__how apps-row__how--${a.how}`}>{a.how === 'web' ? 'Официальная веб-версия' : a.how === 'api' ? 'Чаты — в общем списке Sunnet' : 'Приложение Sunnet'}</span>
       </span>
@@ -124,9 +128,6 @@ export function AppsCatalog() {
         <div className="apps-links">
           <button type="button" className="apps-row__open" onClick={() => void openPath('/apps/subscriptions')}>
             Мои подписки
-          </button>
-          <button type="button" className="apps-row__open" onClick={() => void openPath('/studio')}>
-            Создать своё приложение
           </button>
         </div>
         <nav className="apps-cats" aria-label="Категории">
