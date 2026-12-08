@@ -3218,6 +3218,54 @@
   font-size: 11.5px;
   font-variant-numeric: tabular-nums;
 }
+.vup-links {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.vup-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.vup-link__icon {
+  flex: none;
+  color: var(--text-3);
+}
+.vup-link__input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+}
+.vup-link__site {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+.vup-link__btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sm);
+  color: var(--text-2);
+}
+.vup-link__btn:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
 .vup-field__hint {
   color: var(--text-2);
   font-size: 12px;

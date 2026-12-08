@@ -9,12 +9,15 @@ import {
   CalendarClock,
   CheckCircle2,
   Clapperboard,
+  ClipboardPaste,
   FileVideo,
   Globe,
+  Link2,
   Lock,
   MessageSquare,
   UploadCloud,
   Users,
+  X,
 } from 'lucide-react';
 import { LIMITS, type MediaItem, type Post, type Visibility } from '@omni/shared';
 import { api, ApiError, errorMessage } from '../../shared/api/client';
@@ -37,6 +40,61 @@ const VISIBILITY: { id: Visibility; label: string; hint: string; icon: typeof Gl
   { id: 'private', label: 'Только я', hint: 'Видно только вам', icon: Lock },
 ];
 
+/** Узнаём сервис по адресу: «t.me» → Telegram, «youtu.be» → YouTube и т. д. */
+const SITE_NAMES: Record<string, string> = {
+  't.me': 'Telegram',
+  'telegram.me': 'Telegram',
+  'telegram.org': 'Telegram',
+  'wa.me': 'WhatsApp',
+  'whatsapp.com': 'WhatsApp',
+  'max.ru': 'MAX',
+  'instagram.com': 'Instagram',
+  'youtube.com': 'YouTube',
+  'youtu.be': 'YouTube',
+  'tiktok.com': 'TikTok',
+  'x.com': 'X',
+  'twitter.com': 'X',
+  'facebook.com': 'Facebook',
+  'fb.com': 'Facebook',
+  'vk.com': 'VK',
+  'discord.gg': 'Discord',
+  'discord.com': 'Discord',
+};
+function siteLabel(raw: string): string | null {
+  const v = raw.trim();
+  if (!v) return null;
+  try {
+    const host = new URL(v.includes('://') ? v : `https://${v}`).hostname.replace(/^www\./, '');
+    for (const [key, name] of Object.entries(SITE_NAMES)) if (host === key || host.endsWith(`.${key}`)) return name;
+    return host;
+  } catch {
+    return null;
+  }
+}
+/** Нормализуем ссылку: без схемы — добавляем https:// */
+function normalizeLink(raw: string): string {
+  const v = raw.trim();
+  if (!v) return '';
+  return v.includes('://') ? v : `https://${v}`;
+}
+/** Список ссылок всегда заканчивается одним пустым полем — заполнил, появилось следующее */
+function growLinks(list: string[]): string[] {
+  return [...list.filter((l) => l.trim() !== ''), ''];
+}
+/** Описание + ссылки: каждая строкой «Сервис: https://…», если такой ещё нет в тексте */
+function withLinks(text: string, links: string[]): string {
+  const lines = links
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map((l) => {
+      const url = normalizeLink(l);
+      const name = siteLabel(l);
+      return name && name !== new URL(url).hostname ? `${name}: ${url}` : url;
+    })
+    .filter((line) => !text.includes(line));
+  return [text.trim(), ...lines].filter(Boolean).join('\n');
+}
+
 /** Загрузка видео или Reels: выбор файла, обложка кадром, название, описание. */
 export function UploadVideoForm({
   kind,
@@ -56,6 +114,8 @@ export function UploadVideoForm({
   const [media, setMedia] = useState<MediaItem | null>(null);
   const [title, setTitle] = useState('');
   const [text, setText] = useState('');
+  /** Ссылки на соцсети автора: последнее поле всегда пустое — заполнил, появилось следующее */
+  const [links, setLinks] = useState<string[]>(['']);
   const [over, setOver] = useState(false);
   const [visibility, setVisibility] = useState<Visibility>('public');
   const [commentsDisabled, setCommentsDisabled] = useState(false);
@@ -112,7 +172,7 @@ export function UploadVideoForm({
       api.post<Post>('/posts', {
         kind,
         title: isVideo ? title.trim() : undefined,
-        text,
+        text: withLinks(text, links),
         mediaIds: [media!.id],
         visibility,
         commentsDisabled,
@@ -240,6 +300,58 @@ export function UploadVideoForm({
               {text.length}/{LIMITS.postMax}
             </span>
           </label>
+
+          <div className="vup-field">
+            <span className="vup-field__label">Ссылки</span>
+            <div className="vup-links">
+              {links.map((link, i) => {
+                const label = siteLabel(link);
+                return (
+                  <div className="vup-link" key={i}>
+                    <Link2 size={16} className="vup-link__icon" aria-hidden />
+                    <input
+                      className="vup-link__input"
+                      value={link}
+                      inputMode="url"
+                      placeholder="https://"
+                      aria-label={`Ссылка ${i + 1}`}
+                      onChange={(e) => setLinks((prev) => growLinks(prev.map((l, j) => (j === i ? e.target.value : l))))}
+                    />
+                    {label && <span className="vup-link__site">{label}</span>}
+                    <button
+                      type="button"
+                      className="vup-link__btn"
+                      title="Вставить из буфера обмена"
+                      aria-label="Вставить ссылку из буфера обмена"
+                      onClick={async () => {
+                        try {
+                          const t = (await navigator.clipboard.readText()).trim();
+                          if (t) setLinks((prev) => growLinks(prev.map((l, j) => (j === i ? t : l))));
+                        } catch {
+                          toast({ text: 'Не удалось прочитать буфер обмена — вставьте ссылку вручную', kind: 'error' });
+                        }
+                      }}
+                    >
+                      <ClipboardPaste size={16} />
+                    </button>
+                    {(link.trim() || links.length > 1) && (
+                      <button
+                        type="button"
+                        className="vup-link__btn"
+                        title="Убрать ссылку"
+                        aria-label="Убрать ссылку"
+                        onClick={() => setLinks((prev) => growLinks(prev.filter((_, j) => j !== i)))}
+                      >
+                        <X size={16} />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            <span className="vup-field__hint">Соцсети автора — определим сервис по адресу</span>
+          </div>
+
           {chapters.length > 0 && (
             <div className="vup-chapters">
               <Clapperboard size={16} />
