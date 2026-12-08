@@ -19,7 +19,6 @@ import {
   SquarePlay,
   Sun,
   UserCheck,
-  Users,
   type LucideIcon,
 } from 'lucide-react';
 import { mobileTabs, sectionFor, sections, type NavSection } from '../navigation';
@@ -99,7 +98,7 @@ function BackTab() {
   );
 }
 
-/** Чаты: «Назад», Чаты, Каналы, Сообщества. */
+/** Чаты: «Назад», Чаты, Каналы. */
 function ChatsBar({ section }: { section: string }) {
   const chats = useBadge('chats');
   const channels = useBadge('channels');
@@ -108,7 +107,6 @@ function ChatsBar({ section }: { section: string }) {
       <BackTab />
       <SubTab to="/chats" label="Чаты" icon={MessageCircle} active={section === 'messenger'} badge={chats} />
       <SubTab to="/channels" label="Каналы" icon={Megaphone} active={section === 'channels'} badge={channels} />
-      <SubTab to="/communities" label="Сообщества" icon={Users} active={section === 'communities'} />
     </nav>
   );
 }

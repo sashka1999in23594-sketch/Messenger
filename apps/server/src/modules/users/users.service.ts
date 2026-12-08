@@ -407,7 +407,7 @@ export class UsersService {
          WHERE u.id != :v AND u.deleted_at IS NULL AND u.searchable = 1
            AND NOT EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = :v AND f.followee_id = u.id)
            AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = :v AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = :v))
-         ORDER BY (SELECT COUNT(*) FROM follows f2 WHERE f2.followee_id = u.id) DESC, u.created_at DESC
+         ORDER BY u.created_at DESC
          LIMIT :limit`,
         { v: viewerId, limit },
       )
