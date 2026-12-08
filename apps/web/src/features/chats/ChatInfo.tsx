@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
   AtSign,
@@ -9,6 +9,7 @@ import {
   ChevronLeft,
   Crown,
   EllipsisVertical,
+  Flag,
   FolderPlus,
   Globe,
   Hourglass,
@@ -39,7 +40,7 @@ import { callChat } from '../../shared/calls/room';
 import { useRealtime } from '../../shared/stores/realtime';
 import { SavedAvatar } from './ChatList';
 import { useChatUi } from './store';
-import { Avatar, Button, IconButton, Input, Lightbox, Menu, Modal, Notice, RichText, Segmented, SettingRow, Switch, Textarea, UserName, useMenu, Verified } from '../../shared/ui';
+import { Avatar, Button, IconButton, Input, Lightbox, Menu, Modal, Notice, ReportDialog, RichText, Segmented, SettingRow, Switch, Textarea, UserName, useMenu, Verified } from '../../shared/ui';
 import { BanDialog, BansDialog } from './channel';
 import { patchChat } from './cache';
 import { useSecretChat } from './secret';
@@ -252,10 +253,22 @@ function EditChatDialog({ chat, onClose }: { chat: ChatSummary; onClose: () => v
 
 function MemberRow({ chat, m }: { chat: ChatSummary; m: ChatMember }) {
   const me = useMe();
+  const navigate = useNavigate();
   const menu = useMenu();
-  const canManage = (chat.role === 'owner' || (chat.role === 'admin' && m.role !== 'admin')) && m.role !== 'owner' && m.user.id !== me.id;
+  const isSelf = m.user.id === me.id;
+  const canManage = (chat.role === 'owner' || (chat.role === 'admin' && m.role !== 'admin')) && m.role !== 'owner' && !isSelf;
   const refresh = () => void queryClient.invalidateQueries({ queryKey: qk.members(chat.id) });
   const [banning, setBanning] = useState(false);
+  const [reporting, setReporting] = useState(false);
+  // Личный чат с участником: создаём (или открываем существующий) и переходим
+  const openDirect = async (then?: (c: ChatSummary) => void) => {
+    try {
+      const c = await api.post<ChatSummary>('/chats/direct', { userId: m.user.id });
+      then ? then(c) : navigate(`/chats/${c.id}`);
+    } catch (e) {
+      toast({ text: errorMessage(e), kind: 'error' });
+    }
+  };
   return (
     <div className="list-item">
       <Link to={`/u/${m.user.username}`} className="row grow" style={{ gap: 12, color: 'inherit' }}>
@@ -268,7 +281,7 @@ function MemberRow({ chat, m }: { chat: ChatSummary; m: ChatMember }) {
         </span>
       </Link>
       {m.role === 'owner' && <Crown size={16} style={{ color: 'var(--warning)' }} />}
-      {canManage && (
+      {!isSelf && (
         <>
           <IconButton label="Действия" size="sm" onClick={(e) => menu.openFromEvent(e)}>
             <EllipsisVertical size={18} />
@@ -277,17 +290,24 @@ function MemberRow({ chat, m }: { chat: ChatSummary; m: ChatMember }) {
             anchor={menu.anchor}
             onClose={menu.close}
             items={[
+              { label: 'Профиль', icon: <AtSign size={18} />, onClick: () => navigate(`/u/${m.user.username}`) },
+              { label: 'Написать', icon: <MessageSquare size={18} />, onClick: () => void openDirect() },
+              { label: 'Позвонить', icon: <Phone size={18} />, onClick: () => void openDirect((c) => void callChat(c, false)) },
+              { label: 'Видеозвонок', icon: <Video size={18} />, onClick: () => void openDirect((c) => void callChat(c, true)) },
+              'separator',
               {
                 label: m.role === 'admin' ? 'Снять права админа' : 'Сделать админом',
                 icon: <Shield size={18} />,
-                hidden: chat.role !== 'owner',
+                hidden: !canManage || chat.role !== 'owner',
                 onClick: () => void api.patch(`/chats/${chat.id}/members/${m.user.id}`, { role: m.role === 'admin' ? 'member' : 'admin' }).then(refresh),
               },
-              { label: 'Удалить из чата', icon: <UserMinus size={18} />, danger: true, onClick: () => void api.del(`/chats/${chat.id}/members/${m.user.id}`).then(refresh) },
-              { label: 'Заблокировать', icon: <Ban size={18} />, danger: true, onClick: () => setBanning(true) },
+              { label: 'Удалить из группы', icon: <UserMinus size={18} />, danger: true, hidden: !canManage, onClick: () => void api.del(`/chats/${chat.id}/members/${m.user.id}`).then(refresh) },
+              { label: 'Заблокировать', icon: <Ban size={18} />, danger: true, hidden: !canManage, onClick: () => setBanning(true) },
+              { label: 'Пожаловаться', icon: <Flag size={18} />, danger: true, onClick: () => setReporting(true) },
             ]}
           />
           {banning && <BanDialog chat={chat} userId={m.user.id} name={m.user.displayName} onClose={() => setBanning(false)} />}
+          {reporting && <ReportDialog open entityType="user" entityId={m.user.id} onClose={() => setReporting(false)} />}
         </>
       )}
     </div>
