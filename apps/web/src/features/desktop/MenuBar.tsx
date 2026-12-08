@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Bell,
+  CloudRain,
   Copy,
   Info,
   LayoutGrid,
@@ -19,10 +20,12 @@ import {
   Repeat,
   Search,
   Settings,
+  Snowflake,
   SquarePlus,
   Sun,
   Wallpaper,
   WifiOff,
+  Wind,
   X,
   XSquare,
   Eye,
@@ -96,6 +99,7 @@ export function MenuBar() {
   const passcode = usePrefs((s) => !!s.passcode);
   const notif = useBadge('notifications');
   const offline = useRealtime((s) => s.status === 'offline');
+  const weather = usePrefs((s) => s.weather);
   const dark = useIsDark();
   const account = useDeskMenu();
   const app = active ? appFor(active.path) : null;
@@ -190,6 +194,17 @@ export function MenuBar() {
           <span className="menubar__offline" title="Нет соединения — переподключаемся">
             <WifiOff size={15} /> Нет связи
           </span>
+        )}
+        {weather !== 'off' && (
+          <button
+            type="button"
+            className="menubar__icon"
+            onClick={() => usePrefs.getState().set({ weather: 'off' })}
+            aria-label="Выключить погоду"
+            title={`Погода: ${{ snow: 'снег', rain: 'дождь', storm: 'вьюга', sunny: 'солнечно' }[weather]} — нажмите, чтобы выключить`}
+          >
+            {weather === 'rain' ? <CloudRain size={16} /> : weather === 'sunny' ? <Sun size={16} /> : weather === 'storm' ? <Wind size={16} /> : <Snowflake size={16} />}
+          </button>
         )}
         <button type="button" className="menubar__icon" onClick={() => useUi.getState().setNotif(true)} aria-label={notif ? `Уведомления: ${notif} новых` : 'Уведомления'} title="Уведомления">
           <Bell size={16} />
