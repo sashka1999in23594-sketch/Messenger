@@ -528,7 +528,7 @@ const Bubble = memo(function Bubble({ msg, chat, myId, grouped, groupedNext, sec
           )}
           {post && (
             <div className="post-foot">
-              {!msg.local && (msg.reactions.length > 0 || !!chat.role) ? (
+              {!msg.local && (msg.reactions.length > 0 || isAdmin) ? (
                 <div className="reactions">
                   {msg.reactions.map((r) => (
                     <button
@@ -542,11 +542,12 @@ const Bubble = memo(function Bubble({ msg, chat, myId, grouped, groupedNext, sec
                       {(post || r.count > 1) && <span>{compactNumber(r.count)}</span>}
                     </button>
                   ))}
-                  {post && !msg.local && !!chat.role && (
+                  {/* Набор реакций в канале задаёт только автор/админ — у подписчиков лишь готовые */}
+                  {post && !msg.local && isAdmin && (
                     <button
                       className="reaction reaction--add"
-                      aria-label="Поставить реакцию"
-                      title="Поставить реакцию"
+                      aria-label="Добавить реакцию для подписчиков"
+                      title="Добавить реакцию — подписчики смогут её ставить"
                       onClick={(ev) => {
                         const rect = (ev.currentTarget as HTMLElement).getBoundingClientRect();
                         setPicker({ x: rect.left + 160, y: rect.bottom });

@@ -1047,7 +1047,17 @@ export class ChatsService {
   react(userId: string, chatId: string, messageId: string, emoji: string): Message {
     const { chat, msg } = this.ownMessage(userId, chatId, messageId);
     if (msg.kind === 'system') throw badRequest('На системные сообщения нельзя реагировать');
-    if (chat.type === 'channel' && !this.member(chatId, userId)) throw forbidden();
+    if (chat.type === 'channel') {
+      const member = this.member(chatId, userId);
+      if (!member) throw forbidden();
+      // В канале набор реакций задаёт автор/админы: подписчик может ставить
+      // только уже добавленные к посту эмодзи, но не новые.
+      if (!this.isAdmin(member)) {
+        const already = this.db.get('SELECT 1 FROM message_reactions WHERE message_id = :m AND emoji = :e', { m: messageId, e: emoji });
+        const mineEmoji = this.db.get('SELECT 1 FROM message_reactions WHERE message_id = :m AND user_id = :u AND emoji = :e', { m: messageId, u: userId, e: emoji });
+        if (!already && !mineEmoji) throw forbidden('В канале можно ставить только те реакции, что добавил автор');
+      }
+    }
     const existing = this.db.get('SELECT 1 FROM message_reactions WHERE message_id = :m AND user_id = :u AND emoji = :e', {
       m: messageId,
       u: userId,
