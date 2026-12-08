@@ -60,7 +60,8 @@ let connectTimer: number | null = null;
 let restarts = 0;
 
 const CONNECT_TIMEOUT_MS = 30_000;
-const RECOVER_TIMEOUT_MS = 15_000;
+/** Связь зависла: ~минуту показываем «Восстанавливаем связь…» и пробуем вернуть, потом завершаем сами */
+const RECOVER_TIMEOUT_MS = 60_000;
 
 /** Звонка нет или на экране только итог прошлого («Звонок завершён») */
 const isFree = () => {

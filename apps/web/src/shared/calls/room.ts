@@ -102,7 +102,12 @@ interface Link {
   streams: Map<string, MediaStream>;
   /** Каналы настроены — можно самим предлагать пересогласование */
   ready: boolean;
+  /** Таймер «зависшего» участника: если за минуту связь не вернулась — убираем его из звонка */
+  frozen: number | null;
 }
+
+/** Сколько ждём восстановления связи с участником, прежде чем убрать его плитку */
+const PEER_FREEZE_MS = 60_000;
 
 const links = new Map<string, Link>();
 let ring: { stop: () => void } | null = null;
@@ -241,7 +246,7 @@ async function connect(userId: string, initiator: boolean): Promise<Link> {
   const existing = links.get(userId);
   if (existing) return existing;
   const pc = new RTCPeerConnection({ iceServers: await getIce() });
-  const link: Link = { pc, polite: me() < userId, makingOffer: false, ignoreOffer: false, pendingIce: [], audio: null, camera: null, screen: [], streams: new Map(), ready: initiator };
+  const link: Link = { pc, polite: me() < userId, makingOffer: false, ignoreOffer: false, pendingIce: [], audio: null, camera: null, screen: [], streams: new Map(), ready: initiator, frozen: null };
   // Пока ждали серверы ICE, соединение могли создать параллельно
   const raced = links.get(userId);
   if (raced) {
@@ -301,13 +306,23 @@ async function connect(userId: string, initiator: boolean): Promise<Link> {
   pc.onconnectionstatechange = () => {
     const st = pc.connectionState;
     if (st === 'connected') {
+      if (link.frozen) window.clearTimeout(link.frozen);
+      link.frozen = null;
       patchPeer(userId, () => ({ conn: 'connected' }));
       send(userId, myMedia());
       void tune(link);
-    } else if (st === 'failed') {
-      patchPeer(userId, () => ({ conn: 'failed' }));
-      if (link.ready && initiator) pc.restartIce();
-    } else if (st === 'disconnected') patchPeer(userId, () => ({ conn: 'connecting' }));
+    } else if (st === 'failed' || st === 'disconnected') {
+      patchPeer(userId, () => ({ conn: st === 'failed' ? 'failed' : 'connecting' }));
+      if (st === 'failed' && link.ready && initiator) pc.restartIce();
+      // Связь с участником пропала — даём минуту на возвращение, иначе убираем его плитку,
+      // чтобы в звонке не висел замороженный кадр. Вернётся — переподключим по списку участников.
+      if (!link.frozen && links.get(userId) === link) {
+        link.frozen = window.setTimeout(() => {
+          link.frozen = null;
+          if (links.get(userId) === link && link.pc.connectionState !== 'connected') drop(userId);
+        }, PEER_FREEZE_MS);
+      }
+    }
   };
   tuneAll();
   return link;
@@ -339,6 +354,7 @@ async function answerWithMedia(link: Link) {
 function drop(userId: string) {
   const link = links.get(userId);
   if (link) {
+    if (link.frozen) window.clearTimeout(link.frozen);
     link.pc.close();
     links.delete(userId);
   }
