@@ -114,7 +114,7 @@ export function AppsCatalog() {
         <header className="apps-hero">
           <div className="apps-hero__sun" aria-hidden />
           <h1 className="apps-hero__title">Приложения</h1>
-          <p className="apps-hero__sub">{CATALOG.length} сервисов для работы, общения, музыки и кино</p>
+          <p className="apps-hero__sub">Заблокированные в РФ сервисы — открываются здесь без VPN</p>
           <label className="apps-search">
             <Search size={18} aria-hidden />
             <input id="apps-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Найти приложение или сервис" autoComplete="off" />
