@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useMutation } from '@tanstack/react-query';
-import { Archive, ArchiveRestore, BarChart3, Bell, BellOff, Bookmark, Check, CheckCheck, Compass, Ellipsis, FolderPlus, Image, Lock, Mic, PanelLeftOpen, Phone, Pin, PinOff, Search, SlidersHorizontal, SquarePen, Trash2, Users, UsersRound, Video, X, Link2 } from 'lucide-react';
+import { Archive, ArchiveRestore, BarChart3, Bell, BellOff, Bookmark, Check, CheckCheck, Compass, Ellipsis, FolderPlus, Image, Lock, Mic, PanelLeftOpen, Phone, Pin, PinOff, Search, SlidersHorizontal, SquarePen, Trash2, Users, UsersRound, Video, X } from 'lucide-react';
 import type { ChatSummary } from '@omni/shared';
 import { api, errorMessage } from '../../shared/api/client';
 import { flatPages, qk, queryClient, useCursorList } from '../../shared/api/query';
@@ -603,7 +603,6 @@ export function ChatList({
         onClose={headMenu.close}
         items={[
           { label: 'Прочитать все', icon: <CheckCheck size={18} />, hidden: unreadChats.length === 0, onClick: () => void readAll() },
-          { label: 'Подключить Telegram или WhatsApp', icon: <Link2 size={18} />, hidden: channels, onClick: () => navigate('/chats/connect') },
           { label: 'Поиск по Sunnet', icon: <Search size={18} />, onClick: () => setPalette(true) },
           { label: 'Новая группа', icon: <Users size={18} />, hidden: channels, onClick: () => navigate('/chats/new/group') },          { label: 'Избранное', icon: <Bookmark size={18} />, hidden: channels, onClick: () => navigate('/chats/saved') },
           { label: 'Открытые группы', icon: <Compass size={18} />, hidden: channels, onClick: () => navigate('/chats/discover') },

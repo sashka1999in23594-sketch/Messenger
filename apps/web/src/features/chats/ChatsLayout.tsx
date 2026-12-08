@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, Outlet, useLocation, useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Compass, Megaphone, MessageCircle, Plus, Search, ShieldCheck, Users, Link2 } from 'lucide-react';
+import { Compass, Megaphone, MessageCircle, Plus, Search, ShieldCheck, Users } from 'lucide-react';
 import type { ChatSummary } from '@omni/shared';
 import { api, errorMessage } from '../../shared/api/client';
 import { qk, queryClient } from '../../shared/api/query';
@@ -95,9 +95,6 @@ export function NoChatSelected() {
         </Link>
         <Link to="/chats/new/group">
           <Users size={16} /> Группа
-        </Link>
-        <Link to="/chats/connect">
-          <Link2 size={16} /> Подключить мессенджер
         </Link>
       </nav>
       <p className="nochat__keys">

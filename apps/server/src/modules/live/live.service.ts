@@ -47,8 +47,12 @@ interface Live {
   graceTimer: NodeJS.Timeout | null;
 }
 
-/** Без медиасервера каждый зритель — отдельный поток от ведущего */
-export const MAX_VIEWERS = 50;
+/**
+ * Без медиасервера каждый зритель — отдельный поток от ведущего, поэтому при
+ * большом числе зрителей качество само снижается. Жёсткий потолок — 200, как
+ * у групповых звонков; ниже этого зрители не ограничены.
+ */
+export const MAX_VIEWERS = 200;
 const HOST_GRACE_MS = 20_000;
 
 export class LiveService {
@@ -187,7 +191,7 @@ export class LiveService {
     if (userId === r.owner_id && sessionId === l.hostSession) throw badRequest('Вы ведёте этот эфир');
     // Повторное подключение того же устройства заменяет прошлое
     for (const [peer, v] of l.viewers) if (v.userId === userId && v.sessionId === sessionId) this.dropViewer(id, peer);
-    if (l.viewers.size >= MAX_VIEWERS) throw badRequest(`В эфире уже ${MAX_VIEWERS} зрителей — это предел без медиасервера. Попробуйте чуть позже`);
+    if (l.viewers.size >= MAX_VIEWERS) throw badRequest(`В эфире уже ${MAX_VIEWERS} зрителей — это предел. Попробуйте чуть позже`);
     const peer = randomBytes(9).toString('base64url');
     l.viewers.set(peer, { userId, sessionId });
     this.joinRoom(`stream:${id}`, userId, sessionId);
