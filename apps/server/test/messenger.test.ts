@@ -449,6 +449,37 @@ describe('каналы', () => {
     expect((await b.client.post(`/chats/${open.body.id}/join`)).status).toBe(200);
     expect((await b.client.post(`/chats/${closed.body.id}/join`)).status).toBe(403);
   });
+
+  it('владелец вышел: 7 дней на возвращение, затем права уходят наследнику', async () => {
+    const owner = await registerUser(app);
+    const heir = await registerUser(app);
+    const g = await owner.client.post('/chats/group', { title: 'Команда', isPublic: true });
+    const id = g.body.id as string;
+    await heir.client.post(`/chats/${id}/join`);
+
+    // Владелец уходит — группа остаётся, наследник записан, но пока обычный участник
+    await owner.client.post(`/chats/${id}/leave`);
+    const row = app.ctx.db.get<{ owner_id: string; owner_left_at: number | null; owner_heir_id: string | null }>(
+      'SELECT owner_id, owner_left_at, owner_heir_id FROM chats WHERE id = :id',
+      { id },
+    )!;
+    expect(row.owner_id).toBe(owner.user.id);
+    expect(row.owner_left_at).not.toBeNull();
+    expect(row.owner_heir_id).toBe(heir.user.id);
+    expect((await heir.client.get(`/chats/${id}`)).body.role).toBe('member');
+
+    // Возврат в срок — снова владелец
+    expect((await owner.client.post(`/chats/${id}/reclaim`)).status).toBe(200);
+    expect((await owner.client.get(`/chats/${id}`)).body.role).toBe('owner');
+    expect((await heir.client.get(`/chats/${id}`)).body.role).toBe('member');
+
+    // Выходит снова, срок истёк — наследник становится владельцем при первом же обращении к чату
+    await owner.client.post(`/chats/${id}/leave`);
+    app.ctx.db.run('UPDATE chats SET owner_left_at = :t WHERE id = :id', { t: Date.now() - 8 * 24 * 3600 * 1000, id });
+    expect((await heir.client.get(`/chats/${id}`)).body.role).toBe('owner');
+    // Поздний возврат уже невозможен
+    expect((await owner.client.post(`/chats/${id}/reclaim`)).status).toBe(400);
+  });
 });
 
 describe('звонки: STUN и TURN', () => {

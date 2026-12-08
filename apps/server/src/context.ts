@@ -67,6 +67,7 @@ export function createServices(db: Db, config: Config, hub: RealtimeHub, storage
   const chats = new ChatsService(db, usersRepo, messagesRepo, policy, media, hub, notifications, keys, polls);
   // Служебный чат Sunnet, пошаговый вход и регистрация, дни рождения
   const system = new SystemService(db, chats);
+  chats.setSystem(system);
   const flowStore = new FlowStore(db, config.secret);
   const authFlow = new AuthFlowService(db, flowStore, usersRepo, auth, sessions, system, mail, securityLog);
   const signup = new SignupService(db, flowStore, usersRepo, users, auth, system, mail, securityLog, config.publicOrigin);

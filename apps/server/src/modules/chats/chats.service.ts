@@ -33,6 +33,7 @@ import { offsetCursor } from '../users/users.service.js';
 import { bumpStat } from '../stats/daily.js';
 import { MessagesRepo, type ChatRow, type MemberRow, type MessageRow } from './chats.repo.js';
 import type { PollsRepo } from './polls.repo.js';
+import type { SystemService } from '../system/system.service.js';
 
 /** Входные данные отправки: «без звука» по умолчанию выключено. */
 export type SendInput = Omit<SendMessageInput, 'silent'> & { silent?: boolean };
@@ -77,6 +78,8 @@ const BLANK: Pick<
 
 const EDIT_WINDOW_MS = 48 * 3600 * 1000;
 const MAX_REACTIONS_PER_USER = 3;
+/** Сколько дней у вышедшего владельца есть на возвращение, прежде чем права уйдут наследнику. */
+const OWNERSHIP_GRACE_MS = 7 * 24 * 3600 * 1000;
 
 export type ChatFolder = 'all' | 'direct' | 'groups' | 'channels' | 'secret' | 'archived' | 'unread';
 
@@ -112,8 +115,15 @@ export class ChatsService {
 
   // ─── Доступ ───────────────────────────────────────────────────────────────
 
+  /** Служебный чат Sunnet — нужен, чтобы писать вышедшему владельцу личное уведомление. */
+  private system: SystemService | null = null;
+
   setSpaceGate(gate: SpaceGate): void {
     this.spaceGate = gate;
+  }
+
+  setSystem(system: SystemService): void {
+    this.system = system;
   }
 
   /** Открытый чат можно смотреть без вступления; внутри пространства — только его участникам. */
@@ -122,10 +132,45 @@ export class ChatsService {
     return !chat.space_id || this.spaceGate(userId, chat);
   }
 
-  private chat(chatId: string): ChatRow {
+  private loadChat(chatId: string): ChatRow {
     const c = this.db.get<ChatRow>('SELECT * FROM chats WHERE id = :id AND deleted_at IS NULL', { id: chatId });
     if (!c) throw notFound('Чат не найден');
     return c;
+  }
+
+  /** Как loadChat, но по пути завершает передачу владения, если истёк 7-дневный срок. */
+  private chat(chatId: string): ChatRow {
+    const c = this.loadChat(chatId);
+    if (c.owner_left_at == null) return c;
+    return this.finalizeOwnership(c) ? this.loadChat(chatId) : c;
+  }
+
+  /** Кандидат в новые владельцы: сперва назначенный наследник, иначе старейший администратор, иначе старейший участник. */
+  private pickHeir(chatId: string, preferred: string | null, exclude?: string): string | null {
+    if (preferred && preferred !== exclude && this.member(chatId, preferred)) return preferred;
+    const next = this.db.get<{ user_id: string }>(
+      `SELECT user_id FROM chat_members WHERE chat_id = :c AND user_id != :ex
+       ORDER BY CASE role WHEN 'admin' THEN 0 WHEN 'member' THEN 1 ELSE 2 END, joined_at LIMIT 1`,
+      { c: chatId, ex: exclude ?? '' },
+    );
+    return next?.user_id ?? null;
+  }
+
+  /** Если 7 дней прошли — передаёт владение наследнику (или удаляет опустевший чат). Возвращает true, если что-то изменилось. */
+  private finalizeOwnership(chat: ChatRow): boolean {
+    if (chat.owner_left_at == null || Date.now() - chat.owner_left_at < OWNERSHIP_GRACE_MS) return false;
+    const heir = this.pickHeir(chat.id, chat.owner_heir_id);
+    if (!heir) {
+      this.db.run('UPDATE chats SET deleted_at = :now, owner_left_at = NULL, owner_heir_id = NULL WHERE id = :id', { now: Date.now(), id: chat.id });
+      return true;
+    }
+    this.db.tx(() => {
+      this.db.run("UPDATE chat_members SET role = 'owner' WHERE chat_id = :c AND user_id = :u", { c: chat.id, u: heir });
+      this.db.run('UPDATE chats SET owner_id = :u, owner_left_at = NULL, owner_heir_id = NULL WHERE id = :c', { u: heir, c: chat.id });
+    });
+    this.systemMessage(chat.id, heir, chat.type === 'channel' ? 'стал(а) владельцем канала' : 'стал(а) владельцем группы');
+    this.hub.sendToUsers(this.memberIds(chat.id), { t: 'chat.changed', chatId: chat.id });
+    return true;
   }
 
   member(chatId: string, userId: string): MemberRow | undefined {
@@ -602,31 +647,82 @@ export class ChatsService {
     this.assertNotSystemChat(userId, chatId, 'Служебный чат Sunnet нельзя покинуть: в него приходят коды входа');
     const { chat, member } = this.access(chatId, userId);
     if (chat.type !== 'group' && chat.type !== 'channel') return this.remove(userId, chatId);
+    const isGroup = chat.type === 'group';
+
+    if (member.role === 'owner') {
+      // Владелец уходит: даём 7 дней на возвращение, потом права переходят наследнику.
+      const heir = this.pickHeir(chatId, null, userId);
+      const now = Date.now();
+      this.db.tx(() => {
+        this.db.run('DELETE FROM chat_members WHERE chat_id = :c AND user_id = :u', { c: chatId, u: userId });
+        if (chat.type === 'channel') bumpStat(this.db, 'channel_leaves', chatId);
+        if (heir) {
+          this.db.run('UPDATE chats SET member_count = member_count - 1, owner_left_at = :now, owner_heir_id = :h WHERE id = :id', {
+            now,
+            h: heir,
+            id: chatId,
+          });
+        } else {
+          // Больше никого не осталось — удаляем чат
+          this.db.run('UPDATE chats SET member_count = member_count - 1, deleted_at = :now WHERE id = :id', { now, id: chatId });
+        }
+      });
+      if (heir) {
+        const heirName = this.users.summary(heir)?.displayName ?? 'участник';
+        this.systemMessage(
+          chatId,
+          userId,
+          isGroup
+            ? `покинул(а) группу. Если не вернётся за 7 дней, владельцем станет ${heirName}`
+            : `покинул(а) канал. Если не вернётся за 7 дней, владельцем станет ${heirName}`,
+        );
+        this.system?.post(
+          userId,
+          `Вы вышли из ${isGroup ? 'группы' : 'канала'} «${chat.title || 'без названия'}». ` +
+            `У вас есть 7 дней, чтобы вернуться и снова стать владельцем — откройте ${isGroup ? 'группу' : 'канал'} и нажмите «Вернуться». ` +
+            `Если не вернётесь, владельцем станет ${heirName}.`,
+        );
+      }
+      this.hub.sendToUser(userId, { t: 'chat.removed', chatId });
+      return;
+    }
+
     this.db.tx(() => {
       this.db.run('DELETE FROM chat_members WHERE chat_id = :c AND user_id = :u', { c: chatId, u: userId });
       this.db.run('UPDATE chats SET member_count = member_count - 1 WHERE id = :id', { id: chatId });
       if (chat.type === 'channel') bumpStat(this.db, 'channel_leaves', chatId);
-      if (member.role === 'owner') {
-        // Передаём владение старейшему администратору или участнику
-        const next = this.db.get<{ user_id: string }>(
-          `SELECT user_id FROM chat_members WHERE chat_id = :c
-           ORDER BY CASE role WHEN 'admin' THEN 0 WHEN 'member' THEN 1 ELSE 2 END, joined_at LIMIT 1`,
-          { c: chatId },
-        );
-        if (next) {
-          this.db.run("UPDATE chat_members SET role = 'owner' WHERE chat_id = :c AND user_id = :u", { c: chatId, u: next.user_id });
-          this.db.run('UPDATE chats SET owner_id = :u WHERE id = :c', { u: next.user_id, c: chatId });
-        } else {
-          this.db.run('UPDATE chats SET deleted_at = :now WHERE id = :id', { now: Date.now(), id: chatId });
-        }
-      }
     });
-    if (chat.type === 'group') this.systemMessage(chatId, userId, 'покинул(а) группу');
+    if (isGroup) this.systemMessage(chatId, userId, 'покинул(а) группу');
     this.hub.sendToUser(userId, { t: 'chat.removed', chatId });
+  }
+
+  /** Вышедший владелец возвращается в течение 7 дней и снова получает права владельца. */
+  reclaim(userId: string, chatId: string): ChatSummary {
+    const chat = this.loadChat(chatId);
+    if (chat.type !== 'group' && chat.type !== 'channel') throw badRequest('Здесь нечего возвращать');
+    if (chat.owner_id !== userId || chat.owner_left_at == null) throw badRequest('Вы не выходили из этого чата');
+    if (Date.now() - chat.owner_left_at >= OWNERSHIP_GRACE_MS) {
+      this.finalizeOwnership(chat);
+      throw badRequest('Срок возврата истёк: владельцем стал другой участник');
+    }
+    const already = !!this.member(chatId, userId);
+    this.db.tx(() => {
+      this.addMember(chatId, userId, chat.type === 'channel' ? 'subscriber' : 'member');
+      this.db.run("UPDATE chat_members SET role = 'owner' WHERE chat_id = :c AND user_id = :u", { c: chatId, u: userId });
+      this.db.run('UPDATE chats SET member_count = member_count + :inc, owner_left_at = NULL, owner_heir_id = NULL WHERE id = :c', {
+        inc: already ? 0 : 1,
+        c: chatId,
+      });
+    });
+    this.systemMessage(chatId, userId, chat.type === 'channel' ? 'вернулся(-ась) и снова владелец канала' : 'вернулся(-ась) и снова владелец группы');
+    this.hub.sendToUsers(this.memberIds(chatId), { t: 'chat.changed', chatId });
+    return this.get(userId, chatId);
   }
 
   join(userId: string, chatId: string): ChatSummary {
     const chat = this.chat(chatId);
+    // Вышедший владелец, который ещё в пределах 7 дней, — возвращаем ему права
+    if (chat.owner_id === userId && chat.owner_left_at != null) return this.reclaim(userId, chatId);
     if (!bool(chat.is_public) || (chat.type !== 'channel' && chat.type !== 'group')) throw forbidden('Вступить можно только в открытый чат');
     if (chat.space_id && !this.spaceGate(userId, chat)) throw forbidden('Сначала вступите в сообщество');
     this.assertNotBanned(chatId, userId);
@@ -643,6 +739,7 @@ export class ChatsService {
   /** Вступление по ссылке-приглашению (в том числе в закрытые группы и каналы). */
   joinByInvite(userId: string, chatId: string): ChatSummary {
     const chat = this.chat(chatId);
+    if (chat.owner_id === userId && chat.owner_left_at != null) return this.reclaim(userId, chatId);
     if (chat.type !== 'channel' && chat.type !== 'group') throw badRequest('Приглашение недействительно');
     if (chat.space_id && !this.spaceGate(userId, chat)) throw forbidden('Сначала вступите в сообщество');
     this.assertNotBanned(chatId, userId);

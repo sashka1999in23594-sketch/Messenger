@@ -122,6 +122,7 @@ export async function chatsRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true };
   });
   app.post<P>('/chats/:id/join', async (req) => chats.join(requireAuth(req).userId, req.params.id));
+  app.post<P>('/chats/:id/reclaim', async (req) => chats.reclaim(requireAuth(req).userId, req.params.id));
   app.post<P>('/chats/:id/clear', async (req) => {
     chats.clearHistory(requireAuth(req).userId, req.params.id);
     return { ok: true };

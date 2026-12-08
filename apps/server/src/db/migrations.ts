@@ -1189,4 +1189,13 @@ CREATE TABLE post_dislikes (
 CREATE INDEX post_dislikes_user ON post_dislikes(user_id, created_at DESC);
 `,
   },
+  {
+    version: '024_owner_grace',
+    sql: `
+-- Владелец группы/канала вышел: 7 дней на возвращение, потом владельцем
+-- становится назначенный наследник. owner_left_at — когда вышел; owner_heir_id — кому перейдёт.
+ALTER TABLE chats ADD COLUMN owner_left_at INTEGER;
+ALTER TABLE chats ADD COLUMN owner_heir_id TEXT;
+`,
+  },
 ];

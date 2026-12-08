@@ -14,6 +14,8 @@ export interface ChatRow {
   description: string;
   avatar_media_id: string | null;
   owner_id: string | null;
+  owner_left_at: number | null;
+  owner_heir_id: string | null;
   handle: string | null;
   is_public: number;
   direct_key: string | null;
