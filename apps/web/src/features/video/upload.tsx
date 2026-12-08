@@ -178,7 +178,7 @@ export function UploadVideoForm({
         <span className="vup-drop__hint">
           {isVideo
             ? 'MP4, WebM или MOV · обложка и длительность определятся автоматически'
-            : 'Вертикальное видео до 3 минут · обложка создаётся автоматически'}
+            : 'Вертикальное видео · обложка создаётся автоматически'}
         </span>
         <span className="vup-drop__btn">
           <span className="vup-drop__btn-ring" aria-hidden />

@@ -2,15 +2,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useMutation, useQueryClient, type InfiniteData } from '@tanstack/react-query';
-import { Flag, Heart, MessageSquareOff, Trash2 } from 'lucide-react';
+import { Check, Flag, Heart, MessageSquareOff, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { LIMITS, type Comment, type Paginated } from '@omni/shared';
 import { api, errorMessage } from '../../shared/api/client';
 import { flatPages, qk, useCursorList } from '../../shared/api/query';
 import { useMe } from '../../shared/stores/session';
 import { toast } from '../../shared/stores/ui';
 import { cn, compactNumber, fullDate, plural } from '../../shared/lib/format';
-import { Avatar, confirm, EmptyState, ListSkeleton, LoadMore, ReportDialog, RichText, Segmented, Verified } from '../../shared/ui';
-import { shortAgo } from '../misc/kit';
+import { Avatar, confirm, EmptyState, ListSkeleton, LoadMore, ReportDialog, RichText, Verified } from '../../shared/ui';
+import { shortAgo, useOptions } from '../misc/kit';
 import { patchPostEverywhere } from './actions';
 
 const QUICK = ['❤️', '🙌', '🔥', '👏', '😢', '😍', '😮', '😂'];
@@ -234,6 +234,15 @@ export function CommentsSection({
   const [sort, setSort] = useState<'top' | 'new' | 'old'>('top');
   const list = useCursorList<Comment>(qk.comments(postId, sort), `/posts/${postId}/comments?sort=${sort}`);
   const items = flatPages(list.data as InfiniteData<Paginated<Comment>> | undefined);
+  const SORTS = { top: 'Популярные', old: 'Старые', new: 'Новые' } as const;
+  const sortMenu = useOptions(
+    (['top', 'old', 'new'] as const).map((s) => ({
+      label: SORTS[s],
+      icon: sort === s ? <Check size={18} /> : <span style={{ width: 18 }} aria-hidden />,
+      onClick: () => setSort(s),
+    })),
+    'Сортировка комментариев',
+  );
   const composer = disabled ? (
     <EmptyState icon={<MessageSquareOff size={26} />} title="Комментарии отключены" text="Автор ограничил обсуждение этой публикации" />
   ) : (
@@ -246,15 +255,13 @@ export function CommentsSection({
           {count ? `${count} ${plural(count, 'комментарий', 'комментария', 'комментариев')}` : 'Комментарии'}
         </h3>
         {count > 1 && (
-          <Segmented
-            value={sort}
-            onChange={setSort}
-            options={[
-              { value: 'top', label: 'Популярные' },
-              { value: 'new', label: 'Новые' },
-              { value: 'old', label: 'Старые' },
-            ]}
-          />
+          <>
+            <button type="button" className="comments__sort" onClick={sortMenu.open} aria-label="Сортировка комментариев" title="Сортировка комментариев">
+              <SlidersHorizontal size={16} />
+              <span>{SORTS[sort]}</span>
+            </button>
+            {sortMenu.element}
+          </>
         )}
       </div>
       {!inputAtBottom && composer}

@@ -14,7 +14,7 @@ import { UploadVideoForm } from '../video/components';
 
 const TIPS = [
   { icon: Smartphone, title: 'Вертикально, 9:16', text: 'Так ролик займёт весь экран телефона.' },
-  { icon: Timer, title: 'До 3 минут', text: 'Подойдут файлы MP4, WebM и MOV.' },
+  { icon: Timer, title: 'Короткий ролик', text: 'Подойдут файлы MP4, WebM и MOV.' },
   { icon: ImageIcon, title: 'Обложка', text: 'Создаётся автоматически из кадра видео.' },
   { icon: Hash, title: 'Подпись и #хэштеги', text: 'По хэштегам ролик находят в поиске и темах.' },
   { icon: MessageCircleOff, title: 'Комментарии', text: 'Их можно отключить перед публикацией.' },

@@ -1050,6 +1050,22 @@
   font-size: var(--fs-md);
   font-weight: 720;
 }
+.comments__sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 6px 10px;
+  border-radius: var(--radius-full);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+.comments__sort:hover {
+  color: var(--text);
+  background: var(--bg-elevated-solid);
+}
 .comment {
   display: flex;
   gap: 10px;
