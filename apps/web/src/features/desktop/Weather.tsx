@@ -27,6 +27,16 @@ function useFlakes(kind: Weather, reduce: boolean) {
   }, [kind, reduce]);
 }
 
+/** Снежная шапка на значке: копится, потом съезжает вниз. Видна при снеге и вьюге. */
+export function SnowCap() {
+  const kind = usePrefs((s) => s.weather);
+  const reduce = usePrefs((s) => s.reduceMotion);
+  if (reduce || (kind !== 'snow' && kind !== 'storm')) return null;
+  // Случайная задержка, чтобы шапки на значках копились и падали не разом
+  const delay = -(Math.random() * 22);
+  return <span className="snow-cap" style={{ animationDelay: `${delay}s` }} aria-hidden />;
+}
+
 export function WeatherLayer() {
   const kind = usePrefs((s) => s.weather);
   const reduce = usePrefs((s) => s.reduceMotion);

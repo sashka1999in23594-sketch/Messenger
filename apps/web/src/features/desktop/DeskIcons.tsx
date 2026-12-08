@@ -7,6 +7,7 @@ import { openWeb } from '../apps/openWeb';
 import { useRef, useState, type CSSProperties } from 'react';
 import { Info, Pin, ShieldCheck, FileArchive, FileText, Film, Folder, Globe, Image as ImageIcon, Music, PenLine, Sparkles, Trash2, ExternalLink, FolderOpen } from 'lucide-react';
 import { DeskMenu, useDeskMenu } from './DeskMenu';
+import { SnowCap } from './Weather';
 import { useDesktop } from './store';
 import { openMaximized, openPath } from './fx';
 import { MENUBAR_H } from './geometry';
@@ -243,7 +244,10 @@ export function DeskIcons() {
             aria-label={item.name}
           >
             {item.kind === 'link' && item.url?.startsWith('/app/') && <PermBadges slug={item.url.slice(5)} />}
-            <span className="dicon__tile">{glyph(item)}</span>
+            <span className="dicon__tile">
+              <SnowCap />
+              {glyph(item)}
+            </span>
             {editing === item.id ? (
               <input
                 className="dicon__edit"
@@ -366,7 +370,10 @@ function SystemIcons() {
             setMenu({ x: e.clientX, y: e.clientY, open: it.open });
           }}
         >
-          <span className="dicon__tile">{it.icon}</span>
+          <span className="dicon__tile">
+            <SnowCap />
+            {it.icon}
+          </span>
           <span className="dicon__name">{it.name}</span>
         </button>
       ))}

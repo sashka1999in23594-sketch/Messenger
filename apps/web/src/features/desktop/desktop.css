@@ -1205,3 +1205,45 @@ body:has(.desk:not(.desk--wp-aurora)) .aurora {
     animation-duration: 12s !important;
   }
 }
+
+/* ─── Снежная шапка на значках (копится и съезжает) ─── */
+.snow-cap {
+  position: absolute;
+  top: 0;
+  left: 10%;
+  width: 80%;
+  height: 7px;
+  border-radius: 7px 7px 3px 3px;
+  background: linear-gradient(#ffffff, #e9f2ff);
+  box-shadow: 0 0 6px rgba(255, 255, 255, 0.7);
+  transform-origin: bottom center;
+  pointer-events: none;
+  z-index: 2;
+  animation: snow-cap 22s ease-in-out infinite;
+}
+@keyframes snow-cap {
+  0%,
+  4% {
+    transform: scaleY(0) translateY(0);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  58% {
+    transform: scaleY(1) translateY(0) rotate(0deg);
+    opacity: 1;
+  }
+  74% {
+    transform: scaleY(1) translateY(0) rotate(0deg);
+    opacity: 1;
+  }
+  90% {
+    transform: scaleY(1) translateY(12px) rotate(-6deg);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scaleY(0.4) translateY(30px) rotate(-12deg);
+    opacity: 0;
+  }
+}

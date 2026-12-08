@@ -16,6 +16,7 @@ import { DeskMenu, useDeskMenu, type DeskMenuEntry } from './DeskMenu';
 import { activate, bounce, closeWindows, dockEls, minimizeWindow, motionOn, openPath } from './fx';
 import { activeWin, useDesktop } from './store';
 import { SunBurst } from '../../shared/ui/SunBurst';
+import { SnowCap } from './Weather';
 
 const MAX_SCALE = 1.62;
 
@@ -109,6 +110,7 @@ function DockApp({ app }: { app: DeskApp }) {
           }}
           className="dock-item__tile"
         >
+          <SnowCap />
           <AppTile app={app} size={48} />
           {badge > 0 && <span className="badge dock-item__badge">{badge > 99 ? '99+' : badge}</span>}
         </span>
