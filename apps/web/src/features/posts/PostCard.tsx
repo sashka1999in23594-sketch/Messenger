@@ -112,9 +112,29 @@ export const PostActionsBar = memo(function PostActionsBar({ post, onComment }: 
     { label: post.viewer.reposted ? 'Отменить репост' : 'Сделать репост', icon: <Repeat2 size={20} />, onClick: () => repost.mutate(!post.viewer.reposted) },
     { label: 'Цитировать', icon: <Quote size={20} />, onClick: () => setQuoting(true) },
   ]);
+  const hide = useHiddenPosts((s) => s.hide);
+  const unhide = useHiddenPosts((s) => s.unhide);
   const toggleLike = () => {
     if (!post.viewer.liked) setPop(Date.now());
     like.mutate(!post.viewer.liked);
+  };
+  // Дизлайк заодно прячет публикацию из ленты — «будем реже показывать похожее»
+  const toggleDislike = () => {
+    const on = !post.viewer.disliked;
+    dislike.mutate(on);
+    if (on) {
+      hide(post.id);
+      toast({
+        text: 'Не интересно — будем реже показывать похожее',
+        action: {
+          label: 'Вернуть',
+          onClick: () => {
+            unhide(post.id);
+            dislike.mutate(false);
+          },
+        },
+      });
+    }
   };
   return (
     <div className="pc-actions" onClick={(e) => e.stopPropagation()}>
@@ -130,7 +150,7 @@ export const PostActionsBar = memo(function PostActionsBar({ post, onComment }: 
       <button
         type="button"
         className={cn('pc-act', 'pc-act--dislike', post.viewer.disliked && 'pc-act--on')}
-        onClick={() => dislike.mutate(!post.viewer.disliked)}
+        onClick={toggleDislike}
         aria-label={post.viewer.disliked ? 'Убрать дизлайк' : 'Не нравится'}
         aria-pressed={post.viewer.disliked}
       >
