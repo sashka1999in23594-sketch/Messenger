@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Bookmark, CheckCircle2, Flame, Hash, Heart, ImagePlus, Newspaper, TrendingUp, X } from 'lucide-react';
+import { Bookmark, Flame, Hash, Heart, ImagePlus, Newspaper, TrendingUp, X } from 'lucide-react';
 import type { Hashtag, Post, UserSummary } from '@omni/shared';
 import { api, errorMessage } from '../../shared/api/client';
 import { flatPages, qk, queryClient, useCursorList } from '../../shared/api/query';
@@ -17,6 +17,20 @@ import { StoriesBar } from '../stories';
 import { CollectionsStrip } from '../social/collections-strip';
 import { UnderlineTabs, usePullToRefresh } from '../misc/kit';
 import '../posts/posts.css';
+
+/** Перемешивание с фиксированным зерном: один и тот же круг ленты не меняет порядок при перерисовке. */
+function reshuffle<T>(arr: T[], seed: number): T[] {
+  const a = arr.slice();
+  let s = (seed * 2654435761) >>> 0;
+  for (let i = a.length - 1; i > 0; i--) {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    const j = s % (i + 1);
+    [a[i], a[j]] = [a[j]!, a[i]!];
+  }
+  return a;
+}
+/** Сколько раз лента повторяется по кругу — защита от бесконечного роста DOM. */
+const MAX_LOOPS = 40;
 
 /** Лента публикаций с бесконечной подгрузкой. В ленты встраивается блок рекомендаций. */
 export function PostList({
@@ -34,6 +48,8 @@ export function PostList({
   const list = useCursorList<Post>(queryKey, path, { limit: 20 });
   const hidden = useHiddenPosts((s) => s.ids);
   const items = flatPages(list.data).filter((p) => !hidden.includes(p.id));
+  // Сколько раз лента уже повторилась по кругу (только для главной — endNote)
+  const [loops, setLoops] = useState(0);
   if (list.isLoading)
     return (
       <>
@@ -43,25 +59,29 @@ export function PostList({
     );
   if (list.error) return <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
   if (!items.length) return <>{empty ?? <EmptyState icon={<Newspaper size={28} />} title="Пока пусто" text="Подпишитесь на интересных людей — их публикации появятся здесь" />}</>;
+  // Лента закончилась: вместо «постов больше нет» показываем те же публикации заново,
+  // каждый круг — в новом порядке, и один раз предлагаем, кого добавить.
+  const looping = !!endNote && !list.hasNextPage && items.length > 0;
   return (
     <>
       {items.map((p) => (
         <PostCard key={p.id} post={p} />
       ))}
-      <LoadMore hasMore={!!list.hasNextPage} loading={list.isFetchingNextPage} onLoad={() => void list.fetchNextPage()} />
-      {endNote && !list.hasNextPage && (
+      {list.hasNextPage ? (
+        <LoadMore hasMore loading={list.isFetchingNextPage} onLoad={() => void list.fetchNextPage()} />
+      ) : looping ? (
         <>
-          <div className="feed-end">
-            <span className="feed-end__icon">
-              <CheckCircle2 size={28} />
-            </span>
-            <b>Вы всё посмотрели</b>
-            <span>Новые публикации появятся здесь — потяните ленту вниз, чтобы обновить</span>
-          </div>
-          {/* По промту: в конце ленты предлагаем кого добавить */}
           <SuggestStrip title="Кого добавить" />
+          {Array.from({ length: loops }, (_, n) => (
+            <div key={`loop-${n}`} className="feed-loop">
+              {reshuffle(items, n + 1).map((p) => (
+                <PostCard key={`loop-${n}-${p.id}`} post={p} />
+              ))}
+            </div>
+          ))}
+          <LoadMore hasMore={loops < MAX_LOOPS} loading={false} onLoad={() => setLoops((l) => Math.min(MAX_LOOPS, l + 1))} />
         </>
-      )}
+      ) : null}
     </>
   );
 }

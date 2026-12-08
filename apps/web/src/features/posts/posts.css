@@ -1264,6 +1264,9 @@
 }
 
 /* Свежие публикации появились — плашка сверху */
+.feed-loop {
+  display: contents;
+}
 .feed-end {
   display: flex;
   flex-direction: column;
