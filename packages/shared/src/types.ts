@@ -35,6 +35,7 @@ export interface UserSummary {
   admin?: boolean;
   /** Владелец площадки — отдельный значок помимо админского */
   owner?: boolean;
+  firstTester?: boolean;
 }
 
 export interface Relationship {
@@ -98,6 +99,8 @@ export interface PrivacySettings {
   isPrivate: boolean;
   whoCanMessage: Audience;
   whoCanComment: Audience;
+  showFollowers: Audience;
+  showReposts: Audience;
   lastSeenVisibility: Audience;
   readReceipts: boolean;
   showInSearch: boolean;
@@ -364,6 +367,8 @@ export interface ChatSummary {
   /** seq, до которого собеседник прочитал (для галочек «прочитано») */
   peerReadSeq: number;
   pinned: boolean;
+  deleteAfter?: ISODate | null;
+  canReclaim?: boolean;
   archived: boolean;
   mutedUntil: ISODate | null;
   pinnedMessage: MessagePreview | null;
@@ -613,6 +618,7 @@ export interface Post {
   community: { id: ID; slug: string; name: string } | null;
   /** Репост или цитата (если text не пустой) */
   repostOf: Post | null;
+  repostedBy?: UserSummary;
   commentsDisabled: boolean;
   stats: PostStats;
   viewer: PostViewerState;
@@ -724,6 +730,14 @@ export interface MutedWord {
   word: string;
   until: ISODate | null;
   createdAt: ISODate;
+}
+
+export interface StoryDraft {
+  id: ID;
+  audience: StoryAudience;
+  allowReplies: boolean;
+  items: { media: MediaItem; text: string }[];
+  updatedAt: ISODate;
 }
 
 export interface StoryGroup {

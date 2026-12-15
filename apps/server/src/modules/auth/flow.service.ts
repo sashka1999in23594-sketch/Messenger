@@ -1,7 +1,5 @@
 /**
- * Пошаговый вход: почта или телефон → 6-значный код (в чат Sunnet на вошедших
- * устройствах и на почту) → пароль (можно посмотреть подсказку) → при включённой
- * защите — код из приложения-аутентификатора.
+ * Пошаговый вход: почта, телефон или имя → пароль → код из письма → TOTP при включённой защите.
  *
  * «Забыли пароль?» — два разных кода: из письма и из чата Sunnet (если других
  * устройств со входом нет — хватает письма) → новый пароль, повтор, подсказка.
@@ -15,7 +13,6 @@ import {
   ErrorCode,
   looksLikePhone,
   normalizePhone,
-  USERNAME_RE,
   type AuthFlowState,
   type AuthFlowStep,
   type QrLoginInfo,
@@ -38,12 +35,9 @@ import type { SecurityLog } from './security-log.js';
 import { maskIp, type SessionService } from './sessions.js';
 
 const SEND_WINDOW_MS = 30 * 60_000;
-// Код входа можно запрашивать повторно без ограничений — единственная пауза это
-// 30 с на первый повтор и далее по минуте. Эти значения выше, чем реально можно
-// успеть за 30 минут при такой паузе, поэтому «предел» фактически не срабатывает
-// (а если код вообще некуда доставить — вход идёт сразу к паролю, см. start()).
-const SENDS_PER_WINDOW = 50;
-const ACCOUNT_SENDS_PER_WINDOW = 50;
+// Повторы ограничены по аккаунту и дополнительно защищены маршрутом Fastify.
+const SENDS_PER_WINDOW = 5;
+const ACCOUNT_SENDS_PER_WINDOW = 5;
 const RESET_WINDOW_MS = 60 * 60_000;
 const RESETS_PER_WINDOW = 4;
 const QR_TTL_MS = 2 * 60_000;
@@ -93,7 +87,7 @@ export class AuthFlowService {
 
   /** Аккаунт по почте, номеру телефона или имени пользователя. */
   private findUser(login: string): UserRow | undefined {
-    const value = login.trim().toLowerCase();
+    const value = login.trim().toLowerCase().replace(/^@/, '');
     if (value.includes('@')) {
       return (
         this.db.get<UserRow>('SELECT * FROM users WHERE email = :e AND email_verified_at IS NOT NULL AND deleted_at IS NULL', { e: value }) ??
@@ -107,7 +101,7 @@ export class AuthFlowService {
       // Владелец входит только по @имени или почте.
       return found && bool(found.owner) ? undefined : found;
     }
-    return USERNAME_RE.test(value) ? this.users.byUsername(value) : undefined;
+    return /^[a-z0-9_]{3,32}$/.test(value) ? this.users.byUsername(value) : undefined;
   }
 
   async start(login: string, meta: RequestMeta): Promise<AuthFlowState> {
@@ -116,16 +110,9 @@ export class AuthFlowService {
     if (user.locked_until && user.locked_until > Date.now()) {
       throw new AppError(429, ErrorCode.AccountLocked, undefined, undefined, Math.ceil((user.locked_until - Date.now()) / 1000));
     }
-    const { token, row } = this.store.create('login', { userId: user.id, step: 'code' }, meta);
+    const { token, row } = this.store.create('login', { userId: user.id, step: 'password' }, meta);
     this.log.record(user.id, 'login_started', meta);
-    const delivery = await this.sendLoginCode(row, user, meta, 'all');
-    // Если код входа не ушёл никуда, что доступно человеку (почта на сервере не
-    // настроена/не работает и нет других активных входов, где виден код в чате
-    // Sunnet), — не запираем навсегда: сразу шаг пароля (обычный вход по паролю).
-    if (!delivery.emailSent && !delivery.accountSent) {
-      return this.state(token, this.store.setStep(row, 'password').id, user, NOTHING);
-    }
-    return this.state(token, row.id, user, delivery);
+    return this.state(token, row.id, user, NOTHING);
   }
 
   /**
@@ -141,20 +128,18 @@ export class AuthFlowService {
         throw new AppError(429, ErrorCode.RateLimited, `Слишком много кодов. Попробуйте через ${waitText(freeIn)}`, undefined, freeIn);
       }
     }
+    if (to === 'account' && user.email) throw badRequest('Для входа используйте код из письма');
+    const useAccount = !user.email && this.system.hasActiveSessions(user.id);
+    if (!user.email && !useAccount) return NOTHING;
     const { code } = this.store.issue(row);
-    this.system.post(
-      user.id,
-      `Код для входа в Sunnet: ${code}\n\nНикому не сообщайте этот код — даже сотрудникам Sunnet. Код действует 10 минут.\n\nПопытка входа:\n${whereText(meta)}\n\nЕсли это были не вы — просто не вводите код и смените пароль в настройках безопасности.`,
-    );
-    let emailSent = false;
-    if (to === 'all' && user.email && this.mail.enabled) {
-      emailSent = await this.mail.send(templates.loginCode(user.email, user.display_name, code, { device: meta.deviceName, ip: meta.ip, time: new Date() })).then(
-        () => true,
-        () => false,
-      );
-    }
     this.store.recordSend(user.id, to === 'all' ? 'login' : 'login_account');
-    return { emailSent, accountSent: this.system.hasActiveSessions(user.id) };
+    if (useAccount) {
+      this.system.post(user.id, `Код для входа в Sunnet: ${code}\n\nКод действует 10 минут.`);
+      return { emailSent: false, accountSent: true };
+    }
+    this.mail.assertEnabled();
+    await this.mail.send(templates.loginCode(user.email!, user.display_name, code, { device: meta.deviceName, ip: meta.ip, time: new Date() }));
+    return { emailSent: true, accountSent: false };
   }
 
   /**
@@ -163,7 +148,7 @@ export class AuthFlowService {
    * код приходит лишь в чат Sunnet.
    */
   async resend(token: string, to: 'all' | 'account', meta: RequestMeta): Promise<AuthFlowState> {
-    const row = this.store.get(token, 'login');
+    const row = this.store.get(token, 'login', meta.deviceId);
     const user = this.flowUser(row);
     const cooldownMs = row.resent >= 1 ? 60_000 : 30_000;
     const wait = row.sent_at ? Math.ceil((row.sent_at + cooldownMs - Date.now()) / 1000) : 0;
@@ -190,8 +175,8 @@ export class AuthFlowService {
 
   // ─── Шаг 2: код ───────────────────────────────────────────────────────────
 
-  verifyCode(token: string, code: string, meta: RequestMeta): AuthFlowState {
-    const row = this.store.get(token, 'login');
+  verifyCode(token: string, code: string, meta: RequestMeta): AuthFlowState | IssuedSession {
+    const row = this.store.get(token, 'login', meta.deviceId);
     if (row.step !== 'code') throw badRequest('Код уже подтверждён');
     const user = this.flowUser(row);
     const result = this.store.check(row, 'code', code);
@@ -201,29 +186,41 @@ export class AuthFlowService {
       const message = left > 0 ? `Неверный код. Осталось попыток: ${left}` : 'Код больше не действует — отправьте новый';
       throw new AppError(400, ErrorCode.EmailCodeInvalid, message, { code: message });
     }
-    return this.state(token, this.store.setStep(row, 'password').id, user, NOTHING);
+    if (bool(user.totp_enabled)) return this.state(token, this.store.setStep(row, 'totp').id, user, NOTHING);
+    return this.finish(row, user, meta);
   }
 
   // ─── Шаг 3: пароль ────────────────────────────────────────────────────────
 
   /** Подсказка к паролю — только после проверки кода. */
-  hint(token: string): { hint: string | null } {
-    const row = this.store.get(token, 'login');
-    if (row.step !== 'password') throw badRequest('Подсказка доступна на шаге пароля');
+  hint(token: string, meta: RequestMeta): { hint: string | null } {
+    const row = this.store.get(token, 'login', meta.deviceId);
+    if (row.step !== 'totp') throw badRequest('Подсказка доступна после подтверждения личности');
     return { hint: this.flowUser(row).password_hint };
   }
 
   async password(token: string, password: string, meta: RequestMeta): Promise<AuthFlowState | IssuedSession> {
-    const row = this.store.get(token, 'login');
-    if (row.step !== 'password') throw badRequest('Сначала введите код');
+    const row = this.store.get(token, 'login', meta.deviceId);
+    if (row.step !== 'password' && row.step !== 'qr_password') throw badRequest('Сначала завершите текущую проверку');
     const user = this.flowUser(row);
     await this.auth.checkLoginPassword(user, password, meta);
-    if (bool(user.totp_enabled)) return this.state(token, this.store.setStep(row, 'totp').id, user, NOTHING);
-    return this.finish(row, user, meta);
+    if (row.step === 'qr_password') {
+      if (bool(user.totp_enabled)) return this.state(token, this.store.setStep(row, 'totp').id, user, NOTHING);
+      return this.finish(row, user, meta);
+    }
+    if (!user.email && !this.system.hasActiveSessions(user.id)) {
+      if (bool(user.totp_enabled)) return this.state(token, this.store.setStep(row, 'totp').id, user, NOTHING);
+      throw badRequest('К аккаунту не привязана почта. Для восстановления доступа обратитесь в поддержку: sunnet.space.support@gmail.com');
+    }
+    const current = this.store.reload(row.id);
+    if (!current || current.step !== 'password') throw badRequest('Эту попытку уже использовали');
+    const codeStep = this.store.setStep(row, 'code');
+    const delivery = await this.sendLoginCode(codeStep, user, meta, 'all');
+    return this.state(token, codeStep.id, user, delivery);
   }
 
   totp(token: string, code: string, meta: RequestMeta): IssuedSession {
-    const row = this.store.get(token, 'login');
+    const row = this.store.get(token, 'login', meta.deviceId);
     if (row.step !== 'totp') throw badRequest('Сначала введите пароль');
     const user = this.flowUser(row);
     if (!this.auth.checkTotp(user, code, meta)) {
@@ -235,7 +232,7 @@ export class AuthFlowService {
 
   private finish(row: FlowRow, user: UserRow, meta: RequestMeta): IssuedSession {
     this.store.remove(row);
-    const known = this.sessions.isKnownDevice(user.id, meta.userAgent);
+    const known = this.sessions.isKnownDevice(user.id, meta.deviceId ?? '');
     const session = this.auth.completeLogin(user, meta);
     if (!known) {
       this.system.post(
@@ -247,8 +244,8 @@ export class AuthFlowService {
   }
 
   /** «Назад» со сброса пароля или кода из приложения — снова к паролю (код уже подтверждён). */
-  back(token: string): AuthFlowState {
-    const row = this.store.get(token, 'login');
+  back(token: string, meta: RequestMeta): AuthFlowState {
+    const row = this.store.get(token, 'login', meta.deviceId);
     if (!['reset_codes', 'reset_password', 'totp'].includes(row.step)) throw badRequest('Отсюда вернуться нельзя');
     return this.state(token, this.store.setStep(row, 'password').id, this.flowUser(row), NOTHING);
   }
@@ -256,11 +253,11 @@ export class AuthFlowService {
   // ─── Сброс пароля ─────────────────────────────────────────────────────────
 
   async forgot(token: string, meta: RequestMeta): Promise<AuthFlowState> {
-    const row = this.store.get(token, 'login');
+    const row = this.store.get(token, 'login', meta.deviceId);
     if (row.step !== 'password') throw badRequest('Сброс пароля доступен на шаге пароля');
     const user = this.flowUser(row);
     if (!user.email) {
-      throw badRequest('К аккаунту не привязана почта, поэтому сбросить пароль не получится. Напишите в поддержку: spaceup.support@gmail.com');
+      throw badRequest('К аккаунту не привязана почта, поэтому сбросить пароль не получится. Напишите в поддержку: sunnet.space.support@gmail.com');
     }
     const delivery = await this.sendResetCodes(row, user, meta);
     return this.state(token, row.id, user, delivery);
@@ -289,7 +286,7 @@ export class AuthFlowService {
   }
 
   resetCodes(token: string, emailCode: string, accountCode: string | undefined, meta: RequestMeta): AuthFlowState {
-    const row = this.store.get(token, 'login');
+    const row = this.store.get(token, 'login', meta.deviceId);
     if (row.step !== 'reset_codes') throw badRequest('Сначала запросите сброс пароля');
     const user = this.flowUser(row);
     const email = this.store.check(row, 'code', emailCode);
@@ -312,13 +309,13 @@ export class AuthFlowService {
   }
 
   async resetPassword(token: string, password: string, hint: string, meta: RequestMeta): Promise<AuthFlowState | IssuedSession> {
-    const row = this.store.get(token, 'login');
+    const row = this.store.get(token, 'login', meta.deviceId);
     if (row.step !== 'reset_password') throw badRequest('Сначала введите коды');
     const user = this.flowUser(row);
     await this.auth.setNewPassword(user, password, hint, meta);
     this.system.post(
       user.id,
-      `Пароль от аккаунта изменён. Все остальные устройства вышли из аккаунта.\n\n${whereText(meta)}\n\nЕсли это были не вы — срочно напишите в поддержку: spaceup.support@gmail.com`,
+      `Пароль от аккаунта изменён. Все остальные устройства вышли из аккаунта.\n\n${whereText(meta)}\n\nЕсли это были не вы — срочно напишите в поддержку: sunnet.space.support@gmail.com`,
     );
     const fresh = this.users.byId(user.id)!;
     // Сброс пароля не отменяет второй фактор: код из приложения спрашиваем и здесь
@@ -354,7 +351,7 @@ export class AuthFlowService {
     const user = row.user_id ? this.users.byId(row.user_id) : undefined;
     this.db.run("UPDATE qr_logins SET status = 'used' WHERE id = :id", { id: row.id });
     if (!user || row.expires_at + QR_TTL_MS < Date.now()) return { status: 'expired' };
-    const { token: flow, row: flowRow } = this.store.create('login', { userId: user.id, step: 'password' }, meta);
+    const { token: flow, row: flowRow } = this.store.create('login', { userId: user.id, step: 'qr_password' }, meta);
     return { status: 'approved', state: this.state(flow, flowRow.id, user, NOTHING) };
   }
 
@@ -383,13 +380,13 @@ export class AuthFlowService {
 
   private flowUser(row: FlowRow): UserRow {
     const user = row.user_id ? this.users.byId(row.user_id) : undefined;
-    if (!user) throw new AppError(410, ErrorCode.FlowExpired);
+    if (!user || user.is_system || (user.blocked_until && user.blocked_until > Date.now())) throw new AppError(410, ErrorCode.FlowExpired);
     return user;
   }
 
   private state(token: string, rowId: string, user: UserRow, delivery: Delivery): AuthFlowState {
     const row = this.store.reload(rowId);
-    const step = row.step as AuthFlowStep;
+    const step = (row.step === 'qr_password' ? 'password' : row.step) as AuthFlowStep;
     const resetStep = step === 'reset_codes' || step === 'reset_password';
     const limit = resetStep
       ? this.store.sends(user.id, 'reset', RESET_WINDOW_MS)
@@ -408,7 +405,7 @@ export class AuthFlowService {
       limitResetIn: limited ? limit.freeIn : null,
       needsAccountCode: step === 'reset_codes' && !!row.account_code_hash,
       user: identified ? this.users.toSummary(user) : null,
-      hasHint: identified && !!user.password_hint,
+      hasHint: step === 'totp' && !!user.password_hint,
     };
   }
 }

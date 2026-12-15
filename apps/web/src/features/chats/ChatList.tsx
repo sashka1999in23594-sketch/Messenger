@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router';
-import { useMutation } from '@tanstack/react-query';
-import { Archive, ArchiveRestore, BarChart3, Bell, BellOff, Bookmark, Check, CheckCheck, Compass, Ellipsis, FolderPlus, Image, Lock, Mic, PanelLeftOpen, Phone, Pin, PinOff, Search, SlidersHorizontal, SquarePen, Trash2, Users, UsersRound, Video, X } from 'lucide-react';
+import { Link, useNavigate } from 'react-router';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { Archive, ArchiveRestore, BarChart3, Bell, BellOff, Bookmark, Check, CheckCheck, Ellipsis, Image, Lock, Mic, PanelLeftOpen, Phone, Pin, PinOff, Search, SquarePen, Trash2, Users, UsersRound, Video, X } from 'lucide-react';
 import type { ChatSummary } from '@omni/shared';
 import { api, errorMessage } from '../../shared/api/client';
 import { flatPages, qk, queryClient, useCursorList } from '../../shared/api/query';
@@ -10,13 +10,19 @@ import { useRealtime } from '../../shared/stores/realtime';
 import { useMe, useSession } from '../../shared/stores/session';
 import { toast, useUi } from '../../shared/stores/ui';
 import { activityLabel, chatTime, cn } from '../../shared/lib/format';
-import { Avatar, confirm, EmptyState, IconButton, ListSkeleton, LoadMore, Menu, useMenu, Verified } from '../../shared/ui';
+import { Avatar, confirm, IconButton, ListSkeleton, LoadMore, Menu, useMenu, Verified } from '../../shared/ui';
 import { patchChat, forgetChat } from './cache';
 import { draftOf } from './Composer';
-import { AddToFolderDialog, useFolders } from './folders';
 import { AppInboxes } from '../apps/appBadges';
 import { BridgeChatItem, SourceBadge, useBridgeChats, useBridgeStatus, type BridgeChat } from './bridge';
-import { StoriesBar } from '../stories';
+import { useDebounced } from '../../shared/hooks';
+
+export const CHANNEL_FOLDERS = [
+  { id: 'channels', label: 'Мои подписки', path: '/channels' },
+  { id: 'channel-mine', label: 'Мои каналы', path: '/channels/mine' },
+  { id: 'channel-unread', label: 'Непрочитанные', path: '/channels/unread' },
+  { id: 'channel-archived', label: 'Архив', path: '/channels/archived' },
+] as const;
 
 export const FOLDERS: { id: string; label: string }[] = [
   { id: 'all', label: 'Все' },
@@ -116,13 +122,12 @@ interface SwipeAction {
   run: () => void;
 }
 
-function ChatItem({ chat, active, myId, base, badge }: { chat: ChatSummary; active: boolean; myId: string; base: string; badge?: boolean }) {
+function ChatItem({ chat, active, myId, base, folder, badge }: { chat: ChatSummary; active: boolean; myId: string; base: string; folder: string; badge?: boolean }) {
   const menu = useMenu();
   const navigate = useNavigate();
   const typing = useRealtime((s) => s.typing[chat.id]);
   const presence = useRealtime((s) => (chat.peer ? s.presence[chat.peer.id] : undefined));
   const muted = !!chat.mutedUntil;
-  const [toFolder, setToFolder] = useState(false);
   const link = useRef<HTMLAnchorElement>(null);
   const gesture = useRef<{ x: number; y: number; base: number; dx: number; mode: 'h' | 'v' | null; timer: ReturnType<typeof setTimeout> | null; long: boolean } | null>(null);
   const offset = useRef(0);
@@ -139,6 +144,7 @@ function ChatItem({ chat, active, myId, base, badge }: { chat: ChatSummary; acti
 
   const remove = async () => {
     const isOwner = chat.role === 'owner' && (chat.type === 'group' || chat.type === 'channel');
+    const delayed = isOwner && chat.type === 'channel';
     const ok = await confirm({
       title:
         chat.type === 'secret'
@@ -148,13 +154,19 @@ function ChatItem({ chat, active, myId, base, badge }: { chat: ChatSummary; acti
             : chat.type === 'group' || chat.type === 'channel'
               ? `Покинуть «${chat.title}»?`
               : 'Удалить чат?',
-      text: chat.type === 'secret' ? 'Переписка будет удалена у обоих участников.' : isOwner ? 'Все участники потеряют доступ к переписке.' : 'История будет очищена только у вас.',
+      text: delayed ? 'Канал будет удалён через 7 дней. До этого удаление можно отменить в меню канала.' : chat.type === 'secret' ? 'Переписка будет удалена у обоих участников.' : isOwner ? 'Все участники потеряют доступ к переписке.' : 'История будет очищена только у вас.',
       danger: true,
-      confirmLabel: isOwner || chat.type !== 'group' ? 'Удалить' : 'Покинуть',
+      confirmLabel: delayed ? 'Запланировать' : isOwner || chat.type !== 'group' ? 'Удалить' : 'Покинуть',
     });
     if (!ok) return;
     try {
       await api.del(`/chats/${chat.id}`);
+      if (delayed) {
+        toast('Канал будет удалён через 7 дней');
+        void queryClient.invalidateQueries({ queryKey: qk.chat(chat.id) });
+        void queryClient.invalidateQueries({ queryKey: qk.chatsAll });
+        return;
+      }
       forgetChat(chat.id);
       if (active) navigate(base);
     } catch (e) {
@@ -301,6 +313,7 @@ function ChatItem({ chat, active, myId, base, badge }: { chat: ChatSummary; acti
       <Link
         ref={link}
         to={`${base}/${chat.id}`}
+        state={{ folder }}
         className={cn('chat-item', active && 'chat-item--active', chat.type === 'secret' && 'chat-item--secret', chat.unreadCount > 0 && !muted && 'chat-item--unread')}
         onContextMenu={(e) => {
           e.preventDefault();
@@ -387,18 +400,16 @@ function ChatItem({ chat, active, myId, base, badge }: { chat: ChatSummary; acti
             hidden: chat.system,
             onClick: toggleArchive,
           },
-          { label: 'Добавить в папку…', icon: <FolderPlus size={18} />, onClick: () => setToFolder(true) },
           'separator',
           {
             label: chat.type === 'group' || chat.type === 'channel' ? 'Покинуть' : 'Удалить чат',
             icon: <Trash2 size={18} />,
             danger: true,
-            hidden: chat.system,
+            hidden: chat.system || !!chat.deleteAfter,
             onClick: () => void remove(),
           },
         ]}
       />
-      {toFolder && <AddToFolderDialog chat={chat} onClose={() => setToFolder(false)} />}
     </div>
   );
 }
@@ -418,7 +429,6 @@ export function ChatList({
   const channels = variant === 'channels';
   const base = channels ? '/channels' : '/chats';
   const createPath = channels ? '/channels/new' : '/chats/new/direct';
-  const onDiscover = useLocation().pathname.startsWith('/channels/discover');
   const me = useMe();
   const navigate = useNavigate();
   const [q, setQ] = useState('');
@@ -427,11 +437,16 @@ export function ChatList({
   const setPalette = useUi((s) => s.setPalette);
   const totalUnread = useSession((s) => (channels ? (s.me?.counters.unreadChannels ?? 0) : (s.me?.counters.unreadChats ?? 0)));
   const list = useCursorList<ChatSummary>(qk.chats(folder), `/chats?folder=${folder}`);
-  const custom = useFolders().data?.items ?? [];
+  const channelSearch = useDebounced(q.trim(), 250);
+  const publicChannels = useQuery({
+    queryKey: ['channel-search', channelSearch],
+    queryFn: () => api.get<{ items: ChatSummary[] }>(`/chats/discover?q=${encodeURIComponent(channelSearch)}`),
+    enabled: channels && channelSearch.replace(/^@/, '').length >= 2,
+  });
   const chats = flatPages(list.data);
   const headMenu = useMenu();
   const filtered = useMemo(() => {
-    const s = q.trim().toLowerCase();
+    const s = q.trim().replace(/^@/, '').toLowerCase();
     return s ? chats.filter((c) => c.title.toLowerCase().includes(s) || c.handle?.toLowerCase().includes(s)) : chats;
   }, [chats, q]);
   const unreadChats = chats.filter((c) => c.unreadCount > 0 || c.unreadMentions > 0);
@@ -502,14 +517,13 @@ export function ChatList({
             <SquarePen size={21} />
           </IconButton>
         </div>
-        {!q && !channels && <StoriesBar compact hideEmpty />}
         <div className="chat-search">
           <Search size={17} className="chat-search__icon" />
           <input
             className="input"
             type="search"
             enterKeyHint="search"
-            placeholder={channels ? 'Поиск по подпискам' : 'Поиск'}
+            placeholder={channels ? 'Название или @адрес' : 'Поиск'}
             value={q}
             onChange={(e) => setQ(e.target.value)}
             aria-label="Поиск по чатам"
@@ -520,41 +534,11 @@ export function ChatList({
             </button>
           )}
         </div>
-        {channels ? (
-          <div className="folder-tabs" role="tablist" aria-label="Каналы">
-            <button type="button" role="tab" aria-selected={!onDiscover} className={cn('folder-tab', !onDiscover && 'folder-tab--active')} onClick={() => navigate('/channels')}>
-              Мои подписки
-              {totalUnread > 0 && <span className="badge">{totalUnread > 99 ? '99+' : totalUnread}</span>}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={onDiscover}
-              className={cn('folder-tab', onDiscover && 'folder-tab--active')}
-              onClick={() => navigate('/channels/discover')}
-            >
-              <Compass size={15} /> Обзор
-            </button>
-          </div>
-        ) : (
-          <div className="folder-tabs" role="tablist" aria-label="Папки">
-            {tab('all', 'Все', totalUnread)}
-            {/* Свои папки — сразу после «Все», как в Telegram */}
-            {custom.map((f) =>
-              tab(
-                f.id,
-                <>
-                  <span aria-hidden>{f.emoji}</span> {f.name}
-                </>,
-                f.unreadCount,
-              ),
-            )}
-            {FOLDERS.slice(1).map((f) => tab(f.id, f.label))}
-            <button type="button" className="folder-tab folder-tab--icon" onClick={() => navigate('/chats/folders')} aria-label="Настроить папки" title="Настроить папки">
-              <SlidersHorizontal size={16} />
-            </button>
-          </div>
-        )}
+        <div className="folder-tabs" role="tablist" aria-label={channels ? 'Каналы' : 'Папки'}>
+          {channels
+            ? CHANNEL_FOLDERS.map((item) => tab(item.id, item.label, item.id === 'channels' ? totalUnread : undefined))
+            : <>{tab('all', 'Все', totalUnread)}{FOLDERS.slice(1).map((item) => tab(item.id, item.label))}</>}
+        </div>
       </div>
       <div className="chats__scroll">
         {!channels && <AppInboxes />}
@@ -577,24 +561,21 @@ export function ChatList({
                 {er.service === 'telegram' ? 'Telegram' : 'WhatsApp'}: {er.text}
               </div>
             ))}
-            {merged.map((r) => (r.own ? <ChatItem key={r.own.id} chat={r.own} active={r.own.id === activeId} myId={me.id} base={base} badge /> : <BridgeChatItem key={r.ext!.id} chat={r.ext!} active={false} />))}
+            {merged.map((r) => (r.own ? <ChatItem key={r.own.id} chat={r.own} active={r.own.id === activeId} myId={me.id} base={base} folder={folder} badge /> : <BridgeChatItem key={r.ext!.id} chat={r.ext!} active={false} />))}
           </>
-        ) : filtered.length === 0 ? (
-          <EmptyState
-            icon={q ? <Search size={28} /> : channels ? <Compass size={28} /> : folder === 'archived' ? <Archive size={28} /> : <SquarePen size={28} />}
-            title={q ? 'Ничего не найдено' : channels ? 'Нет подписок' : folder === 'archived' ? 'Архив пуст' : 'Здесь пока пусто'}
-            text={
-              q
-                ? 'Попробуйте другое название или общий поиск'
-                : channels
-                  ? 'Найдите интересные каналы в обзоре или создайте свой'
-                  : folder === 'archived'
-                    ? 'Смахните чат влево и нажмите «В архив», чтобы убрать его сюда'
-                    : 'Начните разговор — кнопка с карандашом внизу'
-            }
-          />
         ) : (
-          filtered.map((c) => <ChatItem key={c.id} chat={c} active={c.id === activeId} myId={me.id} base={base} />)
+          filtered.map((c) => <ChatItem key={c.id} chat={c} active={c.id === activeId} myId={me.id} base={base} folder={folder} />)
+        )}
+        {channels && q.trim() && publicChannels.data?.items.some((c) => !filtered.some((local) => local.id === c.id)) && (
+          <div className="channel-results">
+            <h2>Найденные каналы</h2>
+            {publicChannels.data.items.filter((c) => !filtered.some((local) => local.id === c.id)).map((c) => (
+              <Link key={c.id} className="channel-results__item" to={`/channels/${c.id}`} state={{ folder }}>
+                <ChatAvatar chat={c} size={40} />
+                <span><strong>{c.title}</strong>{c.handle && <small>@{c.handle}</small>}</span>
+              </Link>
+            ))}
+          </div>
         )}
         <LoadMore hasMore={!!list.hasNextPage} loading={list.isFetchingNextPage} onLoad={() => void list.fetchNextPage()} />
       </div>
@@ -604,13 +585,11 @@ export function ChatList({
         items={[
           { label: 'Прочитать все', icon: <CheckCheck size={18} />, hidden: unreadChats.length === 0, onClick: () => void readAll() },
           { label: 'Поиск по Sunnet', icon: <Search size={18} />, onClick: () => setPalette(true) },
-          { label: 'Новая группа', icon: <Users size={18} />, hidden: channels, onClick: () => navigate('/chats/new/group') },          { label: 'Избранное', icon: <Bookmark size={18} />, hidden: channels, onClick: () => navigate('/chats/saved') },
-          { label: 'Открытые группы', icon: <Compass size={18} />, hidden: channels, onClick: () => navigate('/chats/discover') },
+          { label: 'Новая группа', icon: <Users size={18} />, hidden: channels, onClick: () => navigate('/chats/new/group') },
+          { label: 'Избранное', icon: <Bookmark size={18} />, hidden: channels, onClick: () => navigate('/chats/saved') },
           { label: 'Контакты', icon: <UsersRound size={18} />, hidden: channels, onClick: () => navigate('/contacts/following') },
           { label: 'Создать канал', icon: <SquarePen size={18} />, hidden: !channels, onClick: () => navigate('/channels/new') },
-          { label: 'Обзор каналов', icon: <Compass size={18} />, hidden: !channels, onClick: () => navigate('/channels/discover') },
           'separator',
-          { label: 'Папки', icon: <SlidersHorizontal size={18} />, hidden: channels, onClick: () => navigate('/chats/folders') },
           { label: 'Архив', icon: <Archive size={18} />, hidden: channels, onClick: () => onFolder('archived') },
         ]}
       />

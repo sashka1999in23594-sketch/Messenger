@@ -37,35 +37,26 @@ describe('пошаговый вход', () => {
     expect(r.body.error.message).toBe('Аккаунт не найден');
   });
 
-  it('почта → код (в письмо и в чат Sunnet) → пароль с подсказкой → вход', async () => {
+  it('почта → пароль → код из письма → вход', async () => {
     const { user, email, password } = await userWithEmail();
-    app.ctx.db.run("UPDATE users SET password_hint = 'любимая книга' WHERE id = :id", { id: user.id });
-    const c = new Client(app);
-
-    const start = await c.post('/auth/flow/start', { login: email.toUpperCase() });
-    expect(start.status).toBe(200);
-    expect(start.body).toMatchObject({ step: 'code', emailSent: true, accountSent: true, limited: false, user: null });
+    const client = new Client(app);
+    const start = await client.post('/auth/flow/start', { login: email.toUpperCase() });
+    expect(start.body).toMatchObject({ step: 'password', emailSent: false, accountSent: false, hasHint: false });
+    const flow = start.body.flow;
+    const before = app.ctx.services.mail.outbox.length;
+    expect((await client.post('/auth/flow/hint', { flow })).status).toBe(400);
+    expect((await client.post('/auth/flow/password', { flow, password: 'wrong-password-123' })).status).toBe(401);
+    expect(app.ctx.services.mail.outbox.length).toBe(before);
+    expect((await new Client(app).post('/auth/flow/password', { flow, password })).status).toBe(410);
+    const check = await client.post('/auth/flow/password', { flow, password });
+    expect(check.body).toMatchObject({ step: 'code', emailSent: true, accountSent: false });
     const code = codeOf(lastMail(email));
-    expect(lastSystem(user.id)).toContain(code);
-    expect(lastSystem(user.id)).toMatch(/IP-адрес/);
-
-    const wrong = await c.post('/auth/flow/code', { flow: start.body.flow, code: code === '000000' ? '111111' : '000000' });
+    const wrong = await client.post('/auth/flow/code', { flow, code: code === '000000' ? '111111' : '000000' });
     expect(wrong.status).toBe(400);
     expect(wrong.body.error.message).toMatch(/Осталось попыток: 4/);
-
-    // Подсказку до проверки кода не узнать
-    expect((await c.post('/auth/flow/hint', { flow: start.body.flow })).status).toBe(400);
-    const ok = await c.post('/auth/flow/code', { flow: start.body.flow, code });
-    expect(ok.body).toMatchObject({ step: 'password', hasHint: true, user: { id: user.id } });
-    expect((await c.post('/auth/flow/hint', { flow: start.body.flow })).body.hint).toBe('любимая книга');
-
-    const bad = await c.post('/auth/flow/password', { flow: start.body.flow, password: 'wrong-password-123' });
-    expect(bad.status).toBe(401);
-    const done = await c.post('/auth/flow/password', { flow: start.body.flow, password });
-    expect(done.body.status).toBe('ok');
-    expect((await c.get('/auth/session')).body.me.id).toBe(user.id);
-    // Попытка одноразовая
-    expect((await c.post('/auth/flow/password', { flow: start.body.flow, password })).status).toBe(410);
+    expect((await client.post('/auth/flow/code', { flow, code })).body.status).toBe('ok');
+    expect((await client.get('/auth/session')).body.me.id).toBe(user.id);
+    expect((await client.post('/auth/flow/code', { flow, code })).status).toBe(410);
   });
 
   it('вход по номеру телефона', async () => {
@@ -74,60 +65,42 @@ describe('пошаговый вход', () => {
     const reg = await c0.post('/auth/register', { username: `ph_${Date.now().toString(36)}`, displayName: 'Телефон', email: `ph${Date.now()}@example.com`, phone, password: 'correct-horse-battery-staple' });
     expect(reg.status).toBe(201);
     const r = await new Client(app).post('/auth/flow/start', { login: `8${phone.slice(2)}` });
-    expect(r.body.step).toBe('code');
-  });
-
-  it('«Отправить снова»: первый через 30 с, затем раз в минуту — сколько угодно; можно только в аккаунт', async () => {
-    const { user, email } = await userWithEmail();
-    const c = new Client(app);
-    const start = await c.post('/auth/flow/start', { login: email });
-    expect(start.body.resendIn).toBeGreaterThan(25);
-
-    // Слишком рано — нельзя
-    expect((await c.post('/auth/flow/resend', { flow: start.body.flow })).status).toBe(429);
-
-    // Через 30 с — первый повтор уходит на почту; дальше пауза уже минутная
-    ageFlow();
-    const r1 = await c.post('/auth/flow/resend', { flow: start.body.flow });
-    expect(r1.body).toMatchObject({ emailSent: true, limited: false });
-    expect(r1.body.resendIn).toBeGreaterThan(55);
-
-    // Повтор раньше минуты — нельзя
-    expect((await c.post('/auth/flow/resend', { flow: start.body.flow })).status).toBe(429);
-
-    // Через минуту — снова можно: прежнего лимита «2 кода и ждите» больше нет
-    ageFlow();
-    ageFlow();
-    const r2 = await c.post('/auth/flow/resend', { flow: start.body.flow });
-    expect(r2.body).toMatchObject({ emailSent: true, limited: false });
-
-    // «Отправить только в аккаунт» — код приходит в чат Sunnet, письма нет
-    const mailsBefore = app.ctx.services.mail.outbox.filter((m) => m.to === email).length;
-    ageFlow();
-    ageFlow();
-    const onlyAccount = await c.post('/auth/flow/resend', { flow: start.body.flow, to: 'account' });
-    expect(onlyAccount.body).toMatchObject({ accountSent: true, emailSent: false });
-    expect(app.ctx.services.mail.outbox.filter((m) => m.to === email).length).toBe(mailsBefore);
-    const code = codeOf(lastSystem(user.id));
-    expect((await c.post('/auth/flow/code', { flow: start.body.flow, code })).body.step).toBe('password');
-  });
-
-  it('код некуда доставить (почта не настроена и нет активных входов) → сразу шаг пароля, без блокировки', async () => {
-    const { user, email } = await userWithEmail();
-    // На сервере почта не настроена, других активных входов у человека нет
-    app.ctx.db.run('DELETE FROM sessions WHERE user_id = :u', { u: user.id });
-    Object.defineProperty(app.ctx.services.mail, 'enabled', { value: false, configurable: true });
-    const r = await new Client(app).post('/auth/flow/start', { login: email });
-    Object.defineProperty(app.ctx.services.mail, 'enabled', { value: true, configurable: true });
-    // Вместо вечного ожидания кода — обычный вход по паролю
     expect(r.body.step).toBe('password');
+  });
+
+  it('повторная отправка кода соблюдает паузы и использует почту', async () => {
+    const { email, password } = await userWithEmail();
+    const client = new Client(app);
+    const { body: { flow } } = await client.post('/auth/flow/start', { login: email });
+    const start = await client.post('/auth/flow/password', { flow, password });
+    expect(start.body.resendIn).toBeGreaterThan(25);
+    expect((await client.post('/auth/flow/resend', { flow })).status).toBe(429);
+    ageFlow();
+    expect((await client.post('/auth/flow/resend', { flow, to: 'account' })).status).toBe(400);
+    const next = await client.post('/auth/flow/resend', { flow });
+    expect(next.body).toMatchObject({ emailSent: true, accountSent: false, limited: false });
+    expect(next.body.resendIn).toBeGreaterThan(55);
+    expect((await client.post('/auth/flow/resend', { flow })).status).toBe(429);
+  });
+
+  it('при недоступной почте верный пароль не выдаёт сеанс', async () => {
+    const { email, password } = await userWithEmail();
+    const client = new Client(app);
+    const { body: { flow } } = await client.post('/auth/flow/start', { login: email });
+    Object.defineProperty(app.ctx.services.mail, 'enabled', { value: false, configurable: true });
+    try {
+      const result = await client.post('/auth/flow/password', { flow, password });
+      expect(result.status).toBeGreaterThanOrEqual(400);
+      expect((await client.get('/auth/session')).body.me).toBeNull();
+    } finally {
+      Object.defineProperty(app.ctx.services.mail, 'enabled', { value: true, configurable: true });
+    }
   });
 
   it('«Забыли пароль?»: два кода (почта + чат Sunnet) → новый пароль, повтор и подсказка', async () => {
     const { user, email, client: oldDevice } = await userWithEmail();
     const c = new Client(app);
     const start = await c.post('/auth/flow/start', { login: email });
-    await c.post('/auth/flow/code', { flow: start.body.flow, code: codeOf(lastMail(email)) });
 
     const forgot = await c.post('/auth/flow/forgot', { flow: start.body.flow });
     expect(forgot.body).toMatchObject({ step: 'reset_codes', needsAccountCode: true });
@@ -160,7 +133,6 @@ describe('пошаговый вход', () => {
 
     const c = new Client(app);
     const start = await c.post('/auth/flow/start', { login: email });
-    await c.post('/auth/flow/code', { flow: start.body.flow, code: codeOf(lastMail(email)) });
     await c.post('/auth/flow/forgot', { flow: start.body.flow });
     await c.post('/auth/flow/reset-codes', { flow: start.body.flow, emailCode: codeOf(lastMail(email)), accountCode: codeOf(lastSystem(user.id)) });
     const reset = await c.post('/auth/flow/reset-password', { flow: start.body.flow, password: 'new-strong-password-43', repeat: 'new-strong-password-43', passwordHint: 'про собаку' });
@@ -178,7 +150,6 @@ describe('пошаговый вход', () => {
     }
     const c = new Client(app);
     const start = await c.post('/auth/flow/start', { login: email });
-    await c.post('/auth/flow/code', { flow: start.body.flow, code: codeOf(lastMail(email)) });
     const r = await c.post('/auth/flow/forgot', { flow: start.body.flow });
     expect(r.status).toBe(429);
     expect(r.body.error.message).toMatch(/4 раза в час/);

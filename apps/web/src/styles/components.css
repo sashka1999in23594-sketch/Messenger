@@ -1646,3 +1646,12 @@ a.list-item:hover {
 .app-update__actions .btn {
   flex: 1;
 }
+
+.first-tester-mark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  background: #386eb5;
+}

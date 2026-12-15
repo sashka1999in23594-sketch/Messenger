@@ -471,3 +471,42 @@
     padding-bottom: calc(var(--space-3) + var(--tabs-h) + var(--safe-bottom));
   }
 }
+
+.call-volume {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 8px;
+  z-index: 2;
+}
+
+.call-volume label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #f1f6ff;
+}
+
+.call-volume label input {
+  width: min(110px, 24vw);
+  accent-color: #72aafa;
+}
+
+.call-volume__enable {
+  padding: 7px 12px;
+  border-radius: 14px;
+  background: #e6efff;
+  color: #193d6a;
+  font-size: .8rem;
+  font-weight: 700;
+}
+
+.call-volume__enable--room {
+  position: fixed;
+  left: 50%;
+  top: max(18px, env(safe-area-inset-top));
+  z-index: 900;
+  transform: translateX(-50%);
+}

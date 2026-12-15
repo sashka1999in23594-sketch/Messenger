@@ -13,10 +13,12 @@ import { createServices, type Ctx } from './context.js';
 import { Db } from './db/index.js';
 import { migrate } from './db/migrate.js';
 import { S3Storage } from './lib/s3.js';
+import { registerWriteBudget } from './http/write-budget.js';
 import { registerSecurity } from './http/security.js';
 import './http/types.js';
 import { authRoutes } from './modules/auth/auth.routes.js';
 import { flowRoutes } from './modules/auth/flow.routes.js';
+import { passkeyRoutes } from './modules/auth/passkeys.routes.js';
 import { chatsRoutes } from './modules/chats/chats.routes.js';
 import { callsRoutes } from './modules/calls/calls.routes.js';
 import { keysRoutes } from './modules/keys/keys.routes.js';
@@ -75,6 +77,7 @@ export async function buildApp(config: Config, opts: { db?: Db; storage?: S3Stor
     hook: 'preHandler',
   });
   await registerSecurity(app);
+  if (config.isProd) registerWriteBudget(app);
   await app.register(multipart, {
     limits: { fileSize: Math.max(config.limits.videoBytes, config.limits.imageBytes, config.limits.fileBytes), files: 1, fields: 10, parts: 12 },
   });
@@ -85,6 +88,7 @@ export async function buildApp(config: Config, opts: { db?: Db; storage?: S3Stor
     async (api) => {
       await api.register(authRoutes);
       await api.register(flowRoutes);
+      await api.register(passkeyRoutes);
       await api.register(usersRoutes);
       await api.register(keysRoutes);
       await api.register(chatsRoutes);

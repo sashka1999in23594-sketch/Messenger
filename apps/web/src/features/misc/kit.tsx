@@ -28,6 +28,7 @@ export function Sheet({
   open,
   onClose,
   title,
+  ariaLabel,
   children,
   className,
   full,
@@ -36,6 +37,7 @@ export function Sheet({
   open: boolean;
   onClose: () => void;
   title?: ReactNode;
+  ariaLabel?: string;
   children: ReactNode;
   className?: string;
   /** Почти на весь экран (редактор, длинные списки) */
@@ -79,6 +81,7 @@ export function Sheet({
         className={cn('pk-sheet', full && 'pk-sheet--full', className)}
         role="dialog"
         aria-modal="true"
+        aria-label={ariaLabel}
         tabIndex={-1}
         onTouchStart={onStart}
         onTouchMove={onMove}

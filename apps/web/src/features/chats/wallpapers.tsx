@@ -4,6 +4,7 @@ import { cn } from '../../shared/lib/format';
 import './wallpapers.css';
 
 export const WALLPAPERS: { id: Wallpaper; label: string }[] = [
+  { id: 'doodles', label: 'Зарисовки' },
   { id: 'aurora', label: 'Сияние' },
   { id: 'mesh', label: 'Акцент' },
   { id: 'sunset', label: 'Закат' },
@@ -18,7 +19,7 @@ export const WALLPAPERS: { id: Wallpaper; label: string }[] = [
 
 /** Обои для чата: свои у чата или общие */
 export function useWallpaper(chatId?: string | null): Wallpaper {
-  return usePrefs((s) => (chatId && s.chatWallpapers?.[chatId]) || s.wallpaper || 'aurora');
+  return usePrefs((s) => (chatId && s.chatWallpapers?.[chatId]) || s.wallpaper || 'doodles');
 }
 
 export function ChatWallpaper({ chatId }: { chatId?: string | null }) {

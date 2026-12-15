@@ -386,27 +386,61 @@ export class PostsService {
     }));
   }
 
+  releaseOverview(viewerId: string): Post | null {
+    const rows = this.db.all<PostRow>(
+      `SELECT p.* ${BASE_FROM} JOIN release_overviews ro ON ro.post_id = p.id
+       WHERE ${Policy.visiblePostsSql()} ORDER BY ro.created_at DESC LIMIT 1`,
+      { viewer: viewerId },
+    );
+    return this.toDto(rows, viewerId)[0] ?? null;
+  }
+
   feed(viewerId: string, mode: FeedMode, kind: PostKind | 'all', cursor: string | undefined, limit: number): Paginated<Post> {
     const muted = mutedWordsFilter(this.db, viewerId);
     const params: Record<string, unknown> = { ...muted.params, viewer: viewerId, now: Date.now(), kind: kind === 'all' ? null : kind, limit: limit + 1 };
-    const kindSql = `(:kind IS NULL OR p.kind = :kind) ${muted.sql}`;
+    const kindSql = `(:kind IS NULL OR p.kind = :kind) ${muted.sql}
+      AND NOT EXISTS (SELECT 1 FROM release_overviews ro WHERE ro.post_id = p.id)`;
+    const useMediaReposts = (kind === 'short' || kind === 'video') && (mode === 'for-you' || mode === 'following');
+    const selectReposter = useMediaReposts ? `, (
+      SELECT r.author_id FROM posts r
+      JOIN users ru ON ru.id = r.author_id AND ru.deleted_at IS NULL
+      JOIN follows rf ON rf.follower_id = :viewer AND rf.followee_id = r.author_id AND rf.status = 'accepted'
+      WHERE r.repost_of_id = p.id AND r.deleted_at IS NULL AND r.text = ''
+        AND r.visibility IN ('public', 'followers')
+        AND (coalesce(json_extract(ru.privacy, '$.showReposts'), 'everyone') = 'everyone'
+          OR (json_extract(ru.privacy, '$.showReposts') = 'following' AND EXISTS (
+            SELECT 1 FROM follows reverse_follow WHERE reverse_follow.follower_id = r.author_id
+              AND reverse_follow.followee_id = :viewer AND reverse_follow.status = 'accepted'
+          )))
+        AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = r.author_id AND b.blocked_id = :viewer)
+          OR (b.blocker_id = :viewer AND b.blocked_id = r.author_id))
+        AND NOT EXISTS (SELECT 1 FROM mutes mu WHERE mu.muter_id = :viewer AND mu.muted_id = r.author_id)
+      ORDER BY r.id DESC LIMIT 1
+    ) AS reposted_by` : '';
+    const formatRows = (rows: (PostRow & { reposted_by?: string | null })[]): Post[] => {
+      const users = this.users.summaries(rows.map((row) => row.reposted_by));
+      return this.toDto(rows, viewerId).map((post, index) => {
+        const reposter = users.get(rows[index]?.reposted_by ?? '');
+        return reposter ? { ...post, repostedBy: reposter } : post;
+      });
+    };
     const visible = Policy.visiblePostsSql();
 
     if (mode === 'following' || mode === 'latest') {
       const followSql =
         mode === 'following'
-          ? `AND (p.author_id = :viewer OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = :viewer AND f.followee_id = p.author_id AND f.status = 'accepted'))`
+          ? `AND (p.author_id = :viewer OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = :viewer AND f.followee_id = p.author_id AND f.status = 'accepted') ${useMediaReposts ? 'OR reposted_by IS NOT NULL' : ''})`
           : 'AND p.community_id IS NULL';
       params.cursor = cursor ?? null;
       // Репосты показываем в ленте заметок, а в видео/фото/клипах — только оригиналы
       const repostSql = kind === 'all' || kind === 'note' ? '' : 'AND p.repost_of_id IS NULL';
-      const rows = this.db.all<PostRow>(
-        `SELECT p.* ${BASE_FROM} WHERE ${visible} AND ${kindSql} ${followSql} ${repostSql}
+      const rows = this.db.all<PostRow & { reposted_by?: string | null }>(
+        `SELECT p.* ${selectReposter} ${BASE_FROM} WHERE ${visible} AND ${kindSql} ${followSql} ${repostSql}
            AND (:cursor IS NULL OR p.id < :cursor)
          ORDER BY p.id DESC LIMIT :limit`,
         params,
       );
-      const items = this.toDto(rows.slice(0, limit), viewerId);
+      const items = formatRows(rows.slice(0, limit));
       return { items, nextCursor: rows.length > limit ? (rows[limit - 1]?.id ?? null) : null };
     }
 
@@ -414,13 +448,18 @@ export class PostsService {
     params.offset = offset;
     const windowSql = mode === 'trending' ? 'AND p.created_at > :since' : '';
     params.since = Date.now() - 7 * 24 * 3600 * 1000;
-    const order = mode === 'trending' ? '(p.like_count * 2 + p.comment_count * 3 + p.repost_count * 4 + p.view_count * 0.05) DESC, p.id DESC' : `${SCORE_SQL} DESC, p.id DESC`;
-    const rows = this.db.all<PostRow>(
-      `SELECT p.* ${BASE_FROM} WHERE ${visible} AND ${kindSql} AND p.repost_of_id IS NULL ${windowSql}
+    const order = mode === 'trending' ? '(p.like_count * 2 + p.comment_count * 3 + p.repost_count * 4 + p.view_count * 0.05) DESC, p.id DESC' : `${SCORE_SQL} *
+      (CASE WHEN EXISTS (
+        SELECT 1 FROM post_hashtags h JOIN users v ON v.id = :viewer AND lower(v.username) = h.tag
+        WHERE h.post_id = p.id
+      ) THEN 1.05 ELSE 1.0 END)
+      ${useMediaReposts ? '* CASE WHEN reposted_by IS NOT NULL THEN 1.3 ELSE 1.0 END' : ''} DESC, p.id DESC`;
+    const rows = this.db.all<PostRow & { reposted_by?: string | null }>(
+      `SELECT p.* ${selectReposter} ${BASE_FROM} WHERE ${visible} AND ${kindSql} AND p.repost_of_id IS NULL ${windowSql}
        ORDER BY ${order} LIMIT :limit OFFSET :offset`,
       params,
     );
-    return { items: this.toDto(rows.slice(0, limit), viewerId), nextCursor: offsetCursor.next(offset, rows.length, limit) };
+    return { items: formatRows(rows.slice(0, limit)), nextCursor: offsetCursor.next(offset, rows.length, limit) };
   }
 
   userPosts(

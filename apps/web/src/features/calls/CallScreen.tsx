@@ -1,10 +1,11 @@
 /** Экран звонка поверх приложения: входящий, исходящий, разговор и свёрнутый вид. */
 import { useEffect, useRef, useState } from 'react';
-import { Maximize2, Mic, MicOff, Minimize2, Phone, PhoneOff, Video, VideoOff } from 'lucide-react';
+import { Maximize2, Mic, MicOff, Minimize2, Phone, PhoneOff, Video, VideoOff, Volume2 } from 'lucide-react';
 import { acceptCall, dismissEnded, fmtDuration, hangup, setMinimized, toggleCamera, toggleMute, useCall } from '../../shared/calls/engine';
 import { useSession } from '../../shared/stores/session';
 import { cn } from '../../shared/lib/format';
 import { Avatar } from '../../shared/ui';
+import { useRemoteAudio } from './RemoteAudio';
 import './calls.css';
 
 function useTicker(on: boolean) {
@@ -24,15 +25,6 @@ function StreamVideo({ stream, muted, className }: { stream: MediaStream | null;
   return <video ref={ref} className={className} autoPlay playsInline muted={muted} />;
 }
 
-/** Звук собеседника играет всегда, даже в свёрнутом виде и в аудиозвонке. */
-function RemoteAudio({ stream }: { stream: MediaStream | null }) {
-  const ref = useRef<HTMLAudioElement>(null);
-  useEffect(() => {
-    if (ref.current && ref.current.srcObject !== stream) ref.current.srcObject = stream;
-  }, [stream]);
-  return <audio ref={ref} autoPlay />;
-}
-
 function CtrlButton({ label, onClick, active, danger, success, children }: { label: string; onClick: () => void; active?: boolean; danger?: boolean; success?: boolean; children: React.ReactNode }) {
   return (
     <button type="button" className="call-ctrl" onClick={onClick} aria-label={label} aria-pressed={active}>
@@ -46,6 +38,10 @@ export function CallScreen() {
   const s = useCall();
   const myId = useSession((x) => x.me?.id);
   useTicker(s.phase === 'active');
+  const [volume, setVolume] = useState(1);
+  const audio = useRemoteAudio(s.remoteStream, volume, s.minimized);
+  const sound = <audio ref={audio.ref} autoPlay />;
+  const unlockAudio = audio.needsGesture && <button type="button" className="call-volume__enable" onClick={() => void audio.play()}>Включить звук</button>;
   // Esc сворачивает разговор
   useEffect(() => {
     if (s.phase === 'idle') return;
@@ -77,8 +73,9 @@ export function CallScreen() {
   if (s.minimized && s.phase !== 'incoming') {
     return (
       <div className="call-pill" role="status">
-        <RemoteAudio stream={s.remoteStream} />
+        {sound}
         <span className="call-pill__dot" />
+        {unlockAudio}
         <button type="button" className="call-pill__main" onClick={() => setMinimized(false)} aria-label="Развернуть звонок">
           <Avatar src={peer.avatarUrl} name={peer.displayName} id={peer.id} size={28} />
           <span className="col" style={{ gap: 0, minWidth: 0 }}>
@@ -105,7 +102,7 @@ export function CallScreen() {
       aria-label={`Звонок: ${peer.displayName}`}
       onClick={s.phase === 'ended' ? dismissEnded : undefined}
     >
-      <RemoteAudio stream={s.remoteStream} />
+      {sound}
       <div className="call-screen__bg" style={peer.avatarUrl ? { backgroundImage: `url(${peer.avatarUrl})` } : undefined} />
       {remoteVideo && <StreamVideo stream={s.remoteStream} muted className="call-screen__remote" />}
 
@@ -143,6 +140,12 @@ export function CallScreen() {
 
       {localVideo && s.phase !== 'ended' && <StreamVideo stream={s.localStream} muted className="call-screen__local" />}
 
+      {s.phase === 'active' && (
+        <div className="call-volume">
+          {unlockAudio}
+          <label><Volume2 size={17} /><input type="range" min={0} max={100} value={Math.round(volume * 100)} onChange={(event) => setVolume(Number(event.target.value) / 100)} aria-label="Громкость собеседника" /></label>
+        </div>
+      )}
       <div className="call-screen__controls">
         {s.phase === 'incoming' ? (
           <>

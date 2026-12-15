@@ -15,7 +15,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { BaseWindow, WebContentsView, ipcMain, net, session } = require('electron');
+const { BaseWindow, WebContentsView, dialog, ipcMain, net, session } = require('electron');
 
 const TOOLBAR_H = 52;
 const windows = new Map(); // ключ профиля → окно (одно окно на приложение)
@@ -39,13 +39,29 @@ function prepareSession(key) {
   if (sessionsReady.has(key)) return ses;
   sessionsReady.add(key);
   const isApp = key !== 'web';
-  // Сайты получают только безобидные разрешения; камера и микрофон — только приложениям
-  // (звонки в WhatsApp и Telegram); остальное — запрет.
-  ses.setPermissionRequestHandler((_wc, permission, cb) => {
-    const ok = ['notifications', 'fullscreen', 'clipboard-sanitized-write'].includes(permission) || (isApp && permission === 'media');
-    cb(ok);
+  const granted = new Set();
+  const permitted = ['fullscreen', 'clipboard-sanitized-write'];
+  const mediaKey = (wc, origin) => `${wc.id}:${origin}`;
+  ses.setPermissionRequestHandler((wc, permission, cb, details) => {
+    if (permitted.includes(permission)) return cb(true);
+    if (!isApp || permission !== 'media' || !details.isMainFrame) return cb(false);
+    const origin = new URL(details.requestingUrl).origin;
+    if (origin !== new URL(wc.getURL()).origin || !origin.startsWith('https://')) return cb(false);
+    const key = mediaKey(wc, origin);
+    if (granted.has(key)) return cb(true);
+    void dialog.showMessageBox({
+      type: 'question',
+      title: 'Разрешение Sunnet',
+      message: `Разрешить доступ к камере или микрофону для ${new URL(origin).hostname}?`,
+      buttons: ['Запретить', 'Разрешить'], defaultId: 0, cancelId: 0, noLink: true,
+    }).then(({ response }) => {
+      if (response === 1) granted.add(key);
+      cb(response === 1);
+    }).catch(() => cb(false));
   });
-  ses.setPermissionCheckHandler((_wc, permission) => ['notifications', 'fullscreen'].includes(permission) || (isApp && permission === 'media'));
+  ses.setPermissionCheckHandler((wc, permission, origin) =>
+    permitted.includes(permission) || !!wc && isApp && permission === 'media' && granted.has(mediaKey(wc, origin)),
+  );
   ses.on('will-download', (_e, item, wc) => handleDownload(item, wc));
   return ses;
 }
@@ -84,9 +100,16 @@ function fileNameOf(item) {
 
 function handleDownload(item, wc) {
   const name = fileNameOf(item).replace(/[\\/:*?"<>|]+/g, '_').slice(0, 120);
+  const limit = 50 * 1024 * 1024;
+  if (item.getTotalBytes() > limit || /\.(?:exe|msi|dll|ps1|cmd|bat|vbs|js|jse|scr|reg|lnk|com|apk|app|dmg|sh|pkg|deb|rpm|appimage|jar)$/i.test(name)) {
+    item.cancel();
+    sendToolbar(wc, { download: { name, phase: 'error', text: 'Формат или размер файла не поддерживается' } });
+    return;
+  }
   const tmp = path.join(os.tmpdir(), `sunnet-dl-${Date.now()}-${Math.random().toString(36).slice(2)}`);
   item.setSavePath(tmp);
   item.on('updated', () => {
+    if (item.getReceivedBytes() > limit) return item.cancel();
     const total = item.getTotalBytes();
     sendToolbar(wc, { download: { name, phase: 'down', percent: total ? Math.round((item.getReceivedBytes() / total) * 50) : 10 } });
   });
@@ -112,9 +135,8 @@ function handleDownload(item, wc) {
 async function apiFetch(pathname, init = {}) {
   const ses = ctx.siteSession;
   const csrf = (await ses.cookies.get({ url: ctx.appOrigin })).find((c) => /csrf/i.test(c.name));
-  const res = await net.fetch(new URL(`/api/v1${pathname}`, ctx.appOrigin).href, {
+  const res = await ses.fetch(new URL(`/api/v1${pathname}`, ctx.appOrigin).href, {
     ...init,
-    session: ses,
     credentials: 'include',
     headers: { Accept: 'application/json', Origin: ctx.appOrigin, ...(csrf ? { 'X-CSRF-Token': csrf.value } : {}), ...(init.headers || {}) },
   });
@@ -128,7 +150,7 @@ async function uploadToCloud(file, name) {
   if (stat.size > 50 * 1024 * 1024) throw new Error('Файл больше 50 МБ — в облако не помещается');
   const form = new FormData();
   form.append('file', new Blob([await fs.promises.readFile(file)]), name);
-  const media = await apiFetch('/media?as=file', { method: 'POST', body: form });
+  const media = await apiFetch('/media', { method: 'POST', body: form });
   await apiFetch('/desk/items', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

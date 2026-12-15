@@ -12,14 +12,13 @@ import {
   Flag,
   Globe,
   Grid3x3,
-  Heart,
   Image,
   Link2,
   ListPlus,
   Lock,
   MapPin,
-  MessageSquareText,
   MoreHorizontal,
+  Mountain,
   PenLine,
   Search,
   ShieldCheck,
@@ -38,11 +37,9 @@ import { getIdentity, registerDevice } from '../../shared/crypto/e2e';
 import { useMe } from '../../shared/stores/session';
 import { toast, useCrumb } from '../../shared/stores/ui';
 import { cn, compactNumber, lastSeen, plural } from '../../shared/lib/format';
-import { Avatar, Button, confirm, EmptyState, ErrorState, ListSkeleton, LoadMore, ReportDialog, Spinner, UserName, AdminMark, OwnerMark, Verified } from '../../shared/ui';
+import { Avatar, Button, confirm, ErrorState, ListSkeleton, LoadMore, ReportDialog, Spinner, UserName, IdentityMarks } from '../../shared/ui';
 import { ExpandableText, PostCard, PostSkeleton } from '../posts/PostCard';
-import { ComposeSheet } from '../posts/PostComposer';
 import { GridSkeleton, PhotoGrid } from './PhotoGrid';
-import { FollowButton } from '../feed';
 import { HighlightsRow, StoryViewer } from '../stories';
 import { StoryRing } from '../stories/StoriesBar';
 import { ListPickerDialog } from '../social/dialogs';
@@ -50,66 +47,63 @@ import { copyLink, ShareSheet, UnderlineTabs, useOptions } from '../misc/kit';
 import { StatusDialog } from './extras';
 import './profile.css';
 
-type TabId = 'posts' | 'photos' | 'videos' | 'shorts' | 'notes' | 'likes';
+type TabId = 'posts' | 'notes' | 'videos' | 'shorts' | 'stories';
 const TABS: { id: TabId; label: string; icon: React.ReactNode }[] = [
-  { id: 'posts', label: 'Публикации', icon: <Grid3x3 size={22} /> },
-  { id: 'photos', label: 'Фото', icon: <Image size={22} /> },
-  { id: 'videos', label: 'Видео', icon: <SquarePlay size={22} /> },
+  { id: 'posts', label: 'Все', icon: <Grid3x3 size={22} /> },
+  { id: 'notes', label: 'Посты', icon: <Image size={22} /> },
   { id: 'shorts', label: 'Reels', icon: <Clapperboard size={22} /> },
-  { id: 'notes', label: 'Заметки', icon: <MessageSquareText size={22} /> },
-  { id: 'likes', label: 'Лайки', icon: <Heart size={22} /> },
+  { id: 'videos', label: 'Видео', icon: <SquarePlay size={22} /> },
+  { id: 'stories', label: 'Истории', icon: <Mountain size={22} /> },
 ];
-const API_TAB: Record<TabId, string> = { posts: 'posts', photos: 'photo', videos: 'video', shorts: 'short', notes: 'note', likes: 'likes' };
+const API_TAB = { posts: 'posts', notes: 'note', videos: 'video', shorts: 'short' };
 
 function ProfileContent({ profile, tab, isMe }: { profile: UserProfile; tab: TabId; isMe: boolean }) {
-  const apiTab = API_TAB[tab] ?? 'posts';
-  const list = useCursorList<Post>(qk.userPosts(profile.id, apiTab), `/users/${profile.id}/posts?tab=${apiTab}`, { limit: 24 });
-  const [composing, setComposing] = useState(false);
-  const items = flatPages(list.data);
-  const asList = tab === 'notes' || tab === 'likes';
+  const apiTab = tab === 'stories' ? 'posts' : API_TAB[tab];
+  const list = useCursorList<Post>(qk.userPosts(profile.id, apiTab), `/users/${profile.id}/posts?tab=${apiTab}`, {
+    limit: 24,
+    enabled: tab !== 'stories' && profile.canViewContent,
+  });
+  const activeStories = useQuery({
+    queryKey: ['profile-stories', profile.id],
+    queryFn: () => api.get<{ items: Story[] }>(`/users/${profile.id}/stories`),
+    enabled: tab === 'stories' && profile.canViewContent && !!profile.storyRing,
+  });
+  const [storyIndex, setStoryIndex] = useState<number | null>(null);
   if (!profile.canViewContent) {
     return (
       <div className="pf-locked">
-        <span className="pf-locked__icon">
-          <Lock size={30} />
-        </span>
+        <span className="pf-locked__icon"><Lock size={30} /></span>
         <b>Это закрытый профиль</b>
-        <span>Подпишитесь, чтобы видеть фото и видео. Автор должен одобрить заявку.</span>
       </div>
     );
   }
-  if (list.isLoading) return asList ? <PostSkeleton media={false} /> : <GridSkeleton tall={tab === 'shorts'} />;
-  if (!items.length) {
-    const own = isMe && tab !== 'likes';
+  if (tab === 'stories') {
+    const items = activeStories.data?.items ?? [];
     return (
-      <div className="pf-empty">
-        <span className="pf-empty__icon">{TABS.find((t) => t.id === tab)?.icon}</span>
-        <b>{tab === 'likes' ? 'Лайков пока нет' : own ? 'Поделитесь первой публикацией' : 'Публикаций пока нет'}</b>
-        {own && (
-          <>
-            <span>Фото, видео и заметки появятся в вашем профиле</span>
-            {tab === 'shorts' ? (
-              <Link to="/reels/new" className="pf-empty__link">
-                Снять Reels
-              </Link>
-            ) : tab === 'videos' ? (
-              <Link to="/video/upload" className="pf-empty__link">
-                Загрузить видео
-              </Link>
-            ) : (
-              <button type="button" className="pf-empty__link" onClick={() => setComposing(true)}>
-                Создать публикацию
-              </button>
-            )}
-          </>
-        )}
-        {composing && <ComposeSheet onClose={() => setComposing(false)} />}
-      </div>
+      <>
+        {activeStories.isLoading && activeStories.fetchStatus === 'fetching' && <GridSkeleton />}
+        {activeStories.isError && <ErrorState error={activeStories.error} onRetry={() => void activeStories.refetch()} />}
+        <div className="story-archive">
+          {items.map((story, index) => (
+            <button type="button" key={story.id} className="story-thumb" aria-label={`История ${index + 1}`} onClick={() => setStoryIndex(index)}>
+              {story.media.kind === 'video' && !story.media.posterUrl
+                ? <video src={story.media.url} muted preload="metadata" />
+                : <img src={story.media.kind === 'video' ? story.media.posterUrl ?? undefined : story.media.url} alt="" />}
+            </button>
+          ))}
+        </div>
+        <HighlightsRow userId={profile.id} own={isMe} />
+        {storyIndex !== null && <StoryViewer groups={[{ author: profile, stories: items, hasUnseen: items.some((item) => !item.viewed) }]} startIndex={0} startStoryId={items[storyIndex]?.id} onClose={() => setStoryIndex(null)} />}
+      </>
     );
   }
+  if (list.isLoading) return tab === 'notes' ? <PostSkeleton media={false} /> : <GridSkeleton tall={tab === 'shorts'} />;
+  if (list.isError) return <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
+  const items = flatPages(list.data);
+  if (!items.length) return null;
   return (
     <>
-      {asList ? <div className="pf-list">{items.map((p) => <PostCard key={p.id} post={p} />)}</div> : <PhotoGrid posts={items} tall={tab === 'shorts'} />}
+      {tab === 'notes' ? <div className="pf-list">{items.map((post) => <PostCard key={post.id} post={post} />)}</div> : <PhotoGrid posts={items} tall={tab === 'shorts'} />}
       <LoadMore hasMore={!!list.hasNextPage} loading={list.isFetchingNextPage} onLoad={() => void list.fetchNextPage()} />
     </>
   );
@@ -208,7 +202,7 @@ export function ProfilePage() {
     { label: 'Скопировать ссылку', icon: <Link2 size={20} />, onClick: () => p && void copyLink(`/u/${p.username}`) },
     { label: 'Статус', icon: <Smile size={20} />, hidden: !isMe, onClick: () => setDialog('status') },
     { label: 'Архив историй', icon: <Archive size={20} />, hidden: !isMe, onClick: () => navigate('/stories/archive') },
-    { label: 'Закладки', icon: <Star size={20} />, hidden: !isMe, onClick: () => navigate('/feed/bookmarks') },
+    { label: 'Сохранённые', icon: <Star size={20} />, hidden: !isMe, onClick: () => navigate('/feed/bookmarks') },
     { label: 'Секретный чат', icon: <ShieldCheck size={20} />, hidden: isMe || !p?.canMessage, onClick: () => secretChat.mutate() },
     { label: 'Добавить в список…', icon: <ListPlus size={20} />, hidden: isMe, onClick: () => setDialog('lists') },
     {
@@ -246,7 +240,7 @@ export function ProfilePage() {
   if (q.error || !p) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
   const base = isMe ? '/profile' : `/u/${p.username}`;
   const tab = (TABS.some((t) => t.id === tabParam) ? tabParam : 'posts') as TabId;
-  const tabs = TABS.filter((t) => t.id !== 'likes' || isMe);
+  const tabs = TABS;
 
   return (
     <div className="pk-root">
@@ -278,9 +272,7 @@ export function ProfilePage() {
             <div className="pf-info">
               <h1 className="pf-name">
                 <span className="ellipsis">{p.displayName}</span>
-                {p.verified && <Verified size={20} />}
-                {p.admin && <AdminMark size={20} />}
-                {p.owner && <OwnerMark size={20} />}
+                <IdentityMarks user={p} size={20} />
                 {p.isPrivate && <Lock size={16} className="faint" aria-label="Закрытый профиль" />}
               </h1>
               <div className="pf-handle">
@@ -398,11 +390,6 @@ export function ProfilePage() {
               </button>
             </div>
           </section>
-          {p.canViewContent && (
-            <div className="pf-highlights">
-              <HighlightsRow userId={p.id} own={isMe} />
-            </div>
-          )}
           <UnderlineTabs iconsOnly sticky className="pf-tabs" tabs={tabs.map((t) => ({ to: t.id === 'posts' ? base : `${base}/${t.id}`, label: t.label, icon: t.icon }))} />
           <div className="pf-content">
             <ProfileContent key={tab} profile={p} tab={tab} isMe={isMe} />
@@ -503,7 +490,7 @@ export function FollowListPage({ which }: { which: 'followers' | 'following' | '
             <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Поиск" aria-label="Поиск по списку" />
           </label>
           {loading && <ListSkeleton />}
-          {!loading && items.length === 0 && <EmptyState icon={<Users size={28} />} title={term ? 'Никого не нашли' : 'Список пуст'} />}
+
           <div className="fl__list">
             {items.map((u) => (
               <div key={u.id} className="fl__row">
@@ -512,14 +499,12 @@ export function FollowListPage({ which }: { which: 'followers' | 'following' | '
                   <span className="fl__text">
                     <span className="fl__name">
                       <span className="ellipsis">{u.displayName}</span>
-                      {u.verified && <Verified size={14} />}
+                      <IdentityMarks user={u} size={14} />
                     </span>
                     <span className="fl__sub">@{u.username}</span>
                   </span>
                 </Link>
-                {which === 'suggestions' ? (
-                  <FollowButton user={u} />
-                ) : u.id !== me.id ? (
+                {which !== 'suggestions' && u.id !== me.id ? (
                   <Button variant="secondary" size="sm" onClick={() => void message(u)}>
                     Написать
                   </Button>

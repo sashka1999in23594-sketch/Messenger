@@ -37,9 +37,7 @@ const NoChatSelected = lazyNamed(chats, 'NoChatSelected');
 const NoChannelSelected = lazyNamed(chats, 'NoChannelSelected');
 const ChatView = lazyNamed(chats, 'ChatView');
 const NewChatPage = lazyNamed(chats, 'NewChatPage');
-const DiscoverChannels = lazyNamed(chats, 'DiscoverChannels');
 const OpenSaved = lazyNamed(chats, 'OpenSaved');
-const FoldersPage = lazyNamed(chats, 'FoldersPage');
 const JoinPage = lazyNamed(chats, 'JoinPage');
 const BridgeChatView = lazyNamed(chats, 'BridgeChatView');
 const BridgeConnectPage = lazyNamed(chats, 'BridgeConnectPage');
@@ -72,10 +70,8 @@ const LibraryList = lazyNamed(video, 'LibraryList');
 const PlaylistsPage = lazyNamed(video, 'PlaylistsPage');
 const PlaylistPage = lazyNamed(video, 'PlaylistPage');
 const StudioPage = lazyNamed(video, 'StudioPage');
-const UploadVideoPage = lazyNamed(video, 'UploadVideoPage');
 
 const ShortsFeed = lazyNamed(shorts, 'ShortsFeed');
-const CreateShortPage = lazyNamed(shorts, 'CreateShortPage');
 const MyShortsPage = lazyNamed(shorts, 'MyShortsPage');
 
 const StoriesPage = lazyNamed(stories, 'StoriesPage');
@@ -124,6 +120,7 @@ const PrivacySettings = lazyNamed(settings, 'PrivacySettings');
 const RelationsList = lazyNamed(settings, 'RelationsList');
 const SecurityOverview = lazyNamed(settings, 'SecurityOverview');
 const PasswordSettings = lazyNamed(settings, 'PasswordSettings');
+const PasskeySettings = lazyNamed(settings, 'PasskeySettings');
 const TwoFactorSettings = lazyNamed(settings, 'TwoFactorSettings');
 const SessionsSettings = lazyNamed(settings, 'SessionsSettings');
 const KeysSettings = lazyNamed(settings, 'KeysSettings');
@@ -199,8 +196,8 @@ export function AppRoutes({ layout }: { layout?: ReactElement } = {}) {
           <Route index element={<NoChatSelected />} />
           <Route path="folder/:folder" element={<NoChatSelected />} />
           <Route path="saved" element={<OpenSaved />} />
-          <Route path="discover" element={<DiscoverChannels only="group" />} />
-          <Route path="folders" element={<FoldersPage />} />
+          <Route path="discover" element={<Navigate to="/chats" replace />} />
+          <Route path="folders" element={<Navigate to="/chats" replace />} />
           <Route path="new/:kind" element={<NewChatPage />} />
           {/* Подключённые мессенджеры: переписка и подключение */}
           <Route path="x/:bridgeId" element={<BridgeChatView />} />
@@ -211,7 +208,10 @@ export function AppRoutes({ layout }: { layout?: ReactElement } = {}) {
         {/* Каналы */}
         <Route path="channels" element={<ChatsLayout variant="channels" />}>
           <Route index element={<NoChannelSelected />} />
-          <Route path="discover" element={<DiscoverChannels only="channel" />} />
+          <Route path="discover" element={<Navigate to="/channels" replace />} />
+          <Route path="mine" element={<NoChannelSelected />} />
+          <Route path="unread" element={<NoChannelSelected />} />
+          <Route path="archived" element={<NoChannelSelected />} />
           <Route path="new" element={<NewChatPage kind="channel" />} />
           <Route path=":chatId" element={<ChatView />} />
         </Route>
@@ -229,6 +229,7 @@ export function AppRoutes({ layout }: { layout?: ReactElement } = {}) {
         <Route path="feed/compose" element={<ComposePage />} />
         <Route path="feed/hashtags" element={<HashtagsPage />} />
         <Route path="feed/bookmarks" element={<SavedPostsPage kind="bookmarks" />} />
+        <Route path="video/saved" element={<SavedPostsPage kind="video" />} />
         <Route path="feed/liked" element={<SavedPostsPage kind="liked" />} />
         <Route path="feed/drafts" element={<DraftsPage filter="drafts" />} />
         <Route path="feed/scheduled" element={<DraftsPage filter="scheduled" />} />
@@ -246,9 +247,9 @@ export function AppRoutes({ layout }: { layout?: ReactElement } = {}) {
         <Route path="video/watch-later" element={<LibraryList kind="watch-later" />} />
         <Route path="video/liked" element={<LibraryList kind="liked" />} />
         <Route path="video/playlists" element={<PlaylistsPage />} />
-        <Route path="video/studio" element={<StudioPage tab="dashboard" />} />
-        <Route path="video/studio/content" element={<StudioPage tab="content" />} />
-        <Route path="video/upload" element={<UploadVideoPage />} />
+        <Route path="video/studio" element={<Navigate to="/video/studio/content" replace />} />
+        <Route path="video/studio/content" element={<StudioPage />} />
+        <Route path="video/upload" element={<Navigate to="/feed/compose" replace />} />
         <Route path="watch/:id" element={<WatchPage />} />
         {/* Прямые эфиры убраны: старые ссылки ведут в «Видео» */}
         <Route path="live/*" element={<Navigate to="/video" replace />} />
@@ -259,7 +260,7 @@ export function AppRoutes({ layout }: { layout?: ReactElement } = {}) {
         <Route path="reels" element={<ShortsFeed mode="for-you" />} />
         <Route path="reels/following" element={<ShortsFeed mode="following" />} />
         <Route path="reels/popular" element={<ShortsFeed mode="trending" />} />
-        <Route path="reels/new" element={<CreateShortPage />} />
+        <Route path="reels/new" element={<Navigate to="/feed/compose" replace />} />
         <Route path="reels/mine" element={<MyShortsPage />} />
         {/* Старые адреса: «Кометы» и shorts */}
         <Route path="comets/*" element={<LegacyReelsRedirect />} />
@@ -352,6 +353,7 @@ export function AppRoutes({ layout }: { layout?: ReactElement } = {}) {
         <Route path="settings/privacy/muted-words" element={<MutedWordsPage />} />
         <Route path="settings/security" element={<SecurityOverview />} />
         <Route path="settings/security/password" element={<PasswordSettings />} />
+        <Route path="settings/security/passkeys" element={<PasskeySettings />} />
         <Route path="settings/security/2fa" element={<TwoFactorSettings />} />
         <Route path="settings/security/sessions" element={<SessionsSettings />} />
         <Route path="settings/security/keys" element={<KeysSettings />} />

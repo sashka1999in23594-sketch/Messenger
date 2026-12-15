@@ -10,15 +10,15 @@ export const API_PREFIX = '/api/v1';
 /** Служебный аккаунт Sunnet: системный чат с кодами входа и новостями. */
 export const SYSTEM_USER_ID = '00000000000000000000000SYS';
 /** Почта поддержки */
-export const SUPPORT_EMAIL = 'spaceup.support@gmail.com';
+export const SUPPORT_EMAIL = 'sunnet.space.support@gmail.com';
 
 /** Сколько человек может быть в групповом звонке */
 export const MAX_ROOM_MEMBERS = 200;
 
 export const LIMITS = {
   usernameMin: 3,
-  usernameMax: 32,
-  displayNameMax: 64,
+  usernameMax: 21,
+  displayNameMax: 21,
   passwordMin: 10,
   passwordMax: 256,
   bioMax: 300,
@@ -75,7 +75,7 @@ export const LIMITS = {
 } as const;
 
 /** Имя пользователя: латиница в нижнем регистре, цифры и подчёркивание. */
-export const USERNAME_RE = /^[a-z0-9_]{3,32}$/;
+export const USERNAME_RE = /^[a-z0-9_]{3,21}$/;
 /** Короткое имя сообщества / публичного канала. */
 export const SLUG_RE = /^[a-z0-9_]{3,40}$/;
 

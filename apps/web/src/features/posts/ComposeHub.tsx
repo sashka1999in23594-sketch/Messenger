@@ -1,71 +1,99 @@
-/**
- * «Солнышко» — единое место для выкладывания, открывается окном (Sheet).
- * Четыре вкладки: Посты, Видео, Рилсы, Истории. На вкладке «Посты» сразу
- * редактор, остальные открывают свой раздел загрузки.
- */
-import { useState, type ReactNode } from 'react';
-import { useNavigate } from 'react-router';
-import { Clapperboard, Clock3, Film, X } from 'lucide-react';
-import { Sheet } from '../misc/kit';
-import { Button } from '../../shared/ui';
+import { useRef, useState } from 'react';
+import { Clapperboard, Clock3, FileText, Plus, SquarePlay, Type, X } from 'lucide-react';
+import { confirm } from '../../shared/ui';
 import { cn } from '../../shared/lib/format';
+import { Sheet } from '../misc/kit';
+import { DraftsPage } from '../social/drafts';
+import { StoryComposer } from '../stories/StoryComposer';
+import { UploadVideoForm } from '../video/upload';
 import { PostComposer } from './PostComposer';
+import './compose-hub.css';
 
-type Tab = 'post' | 'video' | 'reel' | 'story';
-const TABS: { id: Tab; label: string }[] = [
-  { id: 'post', label: 'Посты' },
-  { id: 'video', label: 'Видео' },
-  { id: 'reel', label: 'Рилсы' },
-  { id: 'story', label: 'Истории' },
-];
+type MediaTab = 'story' | 'reel' | 'video';
+type Tab = 'post' | MediaTab | 'drafts' | 'scheduled';
 
-function LaunchCard({ icon, title, text, action, onClick }: { icon: ReactNode; title: string; text: string; action: string; onClick: () => void }) {
-  return (
-    <div className="compose-hub__launch">
-      <span className="compose-hub__launch-icon" aria-hidden>
-        {icon}
-      </span>
-      <b>{title}</b>
-      <span className="compose-hub__launch-text">{text}</span>
-      <Button size="lg" onClick={onClick}>
-        {action}
-      </Button>
-    </div>
-  );
+const TABS = [
+  { id: 'post', label: 'Пост', icon: Type },
+  { id: 'story', label: 'История', icon: Plus },
+  { id: 'reel', label: 'Reels', icon: Clapperboard },
+  { id: 'video', label: 'Видео', icon: SquarePlay },
+  { id: 'drafts', label: 'Черновики', icon: FileText },
+  { id: 'scheduled', label: 'Премьера', icon: Clock3 },
+] as const;
+
+function isMediaTab(tab: Tab): tab is MediaTab {
+  return tab === 'story' || tab === 'reel' || tab === 'video';
 }
 
-export function ComposeHub({ onClose }: { onClose: () => void }) {
-  const [tab, setTab] = useState<Tab>('post');
-  const navigate = useNavigate();
-  const goto = (path: string) => {
-    onClose();
-    navigate(path);
+export function ComposeHub({ onClose, storyFiles }: { onClose: () => void; storyFiles?: File[] }) {
+  const [tab, setTab] = useState<Tab>(storyFiles?.length ? 'story' : 'post');
+  const [selection, setSelection] = useState<Partial<Record<MediaTab, File[]>>>(() =>
+    storyFiles?.length ? { story: storyFiles } : {},
+  );
+  const [postDirty, setPostDirty] = useState(false);
+  const storyPicker = useRef<HTMLInputElement>(null);
+  const videoPicker = useRef<HTMLInputElement>(null);
+  const reelPicker = useRef<HTMLInputElement>(null);
+  const pickers = { story: storyPicker, video: videoPicker, reel: reelPicker };
+  const choose = (next: Tab) => {
+    if (isMediaTab(next) && !selection[next]) {
+      pickers[next].current?.click();
+    } else {
+      setTab(next);
+    }
   };
+  const close = async () => {
+    if ((postDirty || Object.keys(selection).length > 0) && !(await confirm({
+      title: 'Закрыть редактор?',
+      text: 'Несохранённые изменения будут потеряны.',
+      confirmLabel: 'Закрыть',
+      danger: true,
+    }))) return;
+    onClose();
+  };
+  const label = TABS.find(({ id }) => id === tab)?.label;
+
   return (
-    <Sheet open locked onClose={onClose} className="cmp-sheet">
-      <div className="compose-hub">
-        <div className="compose-hub__bar">
-          <div className="compose-hub__tabs" role="tablist" aria-label="Что опубликовать">
-            {TABS.map((t) => (
-              <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={cn('compose-hub__tab', tab === t.id && 'is-on')} onClick={() => setTab(t.id)}>
-                {t.label}
+    <Sheet open locked onClose={onClose} className="publish-sheet" ariaLabel="Новая публикация">
+      <div className="publish-hub">
+        <header className="publish-hub__header">
+          <span className="publish-hub__mark"><Plus size={18} /></span>
+          <strong>Новая публикация</strong>
+          <span className="publish-hub__section">{label}</span>
+          <button type="button" className="publish-hub__close" onClick={() => void close()} aria-label="Закрыть редактор">
+            <X size={20} />
+          </button>
+        </header>
+        <div className="publish-hub__body">
+          <nav className="publish-hub__nav" aria-label="Публикации">
+            {TABS.map(({ id, label: title, icon: Icon }) => (
+              <button key={id} type="button" className={cn('publish-hub__tab', tab === id && 'is-active')} aria-current={tab === id ? 'true' : undefined} onClick={() => choose(id)}>
+                <Icon size={17} /> {title}
               </button>
             ))}
+          </nav>
+          <div className="publish-hub__content">
+            <div hidden={tab !== 'post'}>
+              <PostComposer variant="card" onDone={onClose} onDraftSaved={onClose} onDirtyChange={setPostDirty} />
+            </div>
+            {(['story', 'video', 'reel'] as const).map((kind) => (
+              <input key={kind} ref={pickers[kind]} type="file" accept={kind === 'story' ? 'image/*,video/*' : 'video/*'} multiple={kind === 'story'} hidden onChange={(event) => {
+                const files = Array.from(event.currentTarget.files ?? []).filter((file) =>
+                  kind === 'story' ? /^(image|video)\//.test(file.type) : file.type.startsWith('video/'),
+                );
+                event.currentTarget.value = '';
+                if (files.length) {
+                  setSelection((current) => ({ ...current, [kind]: files }));
+                  setTab(kind);
+                }
+              }} />
+            ))}
+            {selection.story && <div hidden={tab !== 'story'}><StoryComposer files={selection.story} onDone={onClose} /></div>}
+            {selection.video && <div hidden={tab !== 'video'}><UploadVideoForm kind="video" initialFile={selection.video[0]} onDone={onClose} /></div>}
+            {selection.reel && <div hidden={tab !== 'reel'}><UploadVideoForm kind="short" initialFile={selection.reel[0]} onDone={onClose} /></div>}
+            {(tab === 'drafts' || tab === 'scheduled') && <DraftsPage key={tab} filter={tab} embedded />}
           </div>
-          <button type="button" className="compose-hub__x" onClick={onClose} aria-label="Закрыть">
-            <X size={18} />
-          </button>
         </div>
-        {tab === 'post' && <PostComposer variant="sheet" autoFocus onCancel={onClose} onDone={onClose} />}
-        {tab === 'video' && (
-          <LaunchCard icon={<Film size={30} />} title="Новое видео" text="Выберите ролик, добавьте название, описание и ссылки. Обложка создастся по первому кадру." action="Загрузить видео" onClick={() => goto('/video/upload')} />
-        )}
-        {tab === 'reel' && (
-          <LaunchCard icon={<Clapperboard size={30} />} title="Новый Reels" text="Вертикальное видео с описанием и ссылками на соцсети." action="Создать Reels" onClick={() => goto('/reels/new')} />
-        )}
-        {tab === 'story' && (
-          <LaunchCard icon={<Clock3 size={30} />} title="Новая история" text="Фото или видео с подписью — исчезает через сутки." action="Добавить историю" onClick={() => goto('/stories/new')} />
-        )}
       </div>
     </Sheet>
   );

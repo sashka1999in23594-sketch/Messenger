@@ -5,7 +5,8 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import { ArrowRight, KeyRound, QrCode as QrIcon, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Fingerprint, KeyRound, QrCode as QrIcon, ShieldCheck } from 'lucide-react';
+import { browserSupportsWebAuthn, startAuthentication, type PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser';
 import type { AuthFlowResult, AuthFlowState, QrLoginPoll, QrLoginStart } from '@omni/shared';
 import { api, ApiError, errorMessage } from '../../shared/api/client';
 import { Avatar, Button, CodeInput, Input, Notice, PasswordInput } from '../../shared/ui';
@@ -53,7 +54,7 @@ export function LoginFlow({ notice: intro }: { notice?: string } = {}) {
   let links;
   switch (view.v) {
     case 'identify':
-      body = <Identify login={login} setLogin={setLogin} notice={notice} onStarted={(s) => (setNotice(null), apply(s))} onQr={() => setView({ v: 'qr' })} />;
+      body = <Identify login={login} setLogin={setLogin} notice={notice} onStarted={(s) => (setNotice(null), apply(s))} onQr={() => setView({ v: 'qr' })} onSignedIn={apply} />;
       links = [{ label: 'Создать аккаунт', to: `/signup${login.includes('@') ? `?email=${encodeURIComponent(login)}` : ''}` }, DOWNLOAD_LINK, PARTNERS_LINK, HELP_LINK];
       break;
     case 'qr':
@@ -98,23 +99,37 @@ function Identify({
   notice,
   onStarted,
   onQr,
+  onSignedIn,
 }: {
   login: string;
   setLogin: (v: string) => void;
   notice: string | null;
   onStarted: (s: AuthFlowState) => void;
   onQr: () => void;
+  onSignedIn: (result: AuthFlowResult) => void;
 }) {
   const navigate = useNavigate();
   const name = useBrandName();
   const [error, setError] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [human, setHuman] = useState(false);
+  const [usingPasskey, setUsingPasskey] = useState(false);
+  const passkey = async () => {
+    setUsingPasskey(true);
+    setError(null);
+    try {
+      const { options, challengeId } = await api.post<{ options: PublicKeyCredentialRequestOptionsJSON; challengeId: string }>('/auth/passkeys/options');
+      const response = await startAuthentication({ optionsJSON: options });
+      onSignedIn(await api.post<AuthFlowResult>('/auth/passkeys/verify', { challengeId, response }));
+    } catch (err) {
+      if (!(err instanceof Error && err.name === 'NotAllowedError')) setError(errorMessage(err));
+    } finally {
+      setUsingPasskey(false);
+    }
+  };
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (login.trim().length < 3) return setError('Введите почту или номер телефона');
-    if (!human) return setError('Подтвердите, что вы не робот');
+    if (login.trim().length < 3) return setError('Введите почту, номер телефона или имя пользователя');
     setBusy(true);
     setError(null);
     setNotFound(false);
@@ -129,14 +144,13 @@ function Identify({
   };
   return (
     <form className="auth__form" onSubmit={submit} noValidate>
-      <StepTitle title={`Вход в ${name}`} text="Введите почту или номер телефона — пришлём код для входа" />
+      <StepTitle title={`Вход в ${name}`} />
       {notice && <Notice kind="warning">{notice}</Notice>}
       <Input
         value={login}
         onChange={(e) => setLogin(e.target.value)}
-        placeholder="Почта или номер телефона"
-        aria-label="Почта или номер телефона"
-        hint="Например, anna@mail.ru или +7 999 123-45-67"
+        placeholder="Почта, телефон или @имя"
+        aria-label="Почта, телефон или имя пользователя"
         error={error}
         autoComplete="username"
         autoCapitalize="none"
@@ -149,12 +163,13 @@ function Identify({
           Создать аккаунт с этими данными
         </button>
       )}
-      <label className="auth__human">
-        <input type="checkbox" checked={human} onChange={(e) => setHuman(e.target.checked)} />
-        <span>Я не робот</span>
-      </label>
-      <Button type="submit" block size="lg" loading={busy} disabled={!human} icon={<ArrowRight size={18} />}>
-        Далее
+      {browserSupportsWebAuthn() && (
+        <Button type="button" block size="lg" icon={<Fingerprint size={18} />} loading={usingPasskey} onClick={() => void passkey()}>
+          Войти по ключу доступа
+        </Button>
+      )}
+      <Button type="submit" block size="lg" variant={browserSupportsWebAuthn() ? 'secondary' : undefined} loading={busy} disabled={usingPasskey} icon={<ArrowRight size={18} />}>
+        Войти с паролем
       </Button>
       <div className="auth__or">
         <span>или</span>
@@ -174,7 +189,7 @@ function deliveryText(s: AuthFlowState): string {
   if (s.emailSent && s.accountSent) return `Мы отправили код на ${email} и в чат Sunnet на устройствах, где вы уже вошли.`;
   if (s.emailSent) return `Мы отправили код на ${email}. Если письма нет — загляните в «Спам».`;
   if (s.accountSent) return 'Код отправлен в чат Sunnet на устройствах, где вы уже вошли.';
-  if (s.limited) return 'Коды на почту можно получить 2 раза за 30 минут — этот лимит исчерпан. Отправьте код в чат Sunnet на ваших устройствах.';
+  if (s.limited) return 'Достигнут лимит отправки кодов.';
   return 'Не получилось отправить письмо. Попробуйте отправить код снова.';
 }
 
@@ -189,7 +204,7 @@ function CodeStep({ s, onState, onError }: StepProps) {
     setBusy(true);
     setError(null);
     try {
-      onState(await api.post<AuthFlowState>('/auth/flow/code', { flow: s.flow, code: value }));
+      onState(await api.post<AuthFlowResult>('/auth/flow/code', { flow: s.flow, code: value }));
     } catch (e) {
       setCode('');
       onError(e, setError);
@@ -234,10 +249,10 @@ function Resend({ s, onState, onError, reset }: { s: AuthFlowState; onState: (r:
     return (
       <div className="auth__resend">
         <span className="auth__muted">
-          {reset ? 'Сбросить пароль можно 4 раза в час.' : 'Лимит писем: 2 кода за 30 минут.'}
+          {reset ? 'Сбросить пароль можно 4 раза в час.' : 'Лимит: 5 кодов за 30 минут.'}
           {limitLeft > 0 && ` Снова — через ${minutes(limitLeft)}.`}
         </span>
-        {!reset && (
+        {!reset && !s.emailHint && (
           <button type="button" className="auth__inline-link" disabled={busy} onClick={() => void send('account')}>
             Отправить только в аккаунт
           </button>

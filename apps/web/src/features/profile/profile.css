@@ -475,3 +475,17 @@ a.pf-stat:hover {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.pf-banner {
+  mask-image: linear-gradient(#000 0%, #000 52%, transparent 100%);
+}
+
+.pf-content .story-thumb video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.pf-content .pf-highlights {
+  margin-top: 14px;
+}

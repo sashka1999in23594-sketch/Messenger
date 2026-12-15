@@ -28,6 +28,7 @@ export interface FlowRow {
   email: string | null;
   step: string;
   device_name: string;
+  device_id: string | null;
   user_agent: string;
   ip: string;
   code_hash: string | null;
@@ -56,8 +57,8 @@ export class FlowStore {
     const token = randomToken(32);
     const now = Date.now();
     this.db.run(
-      `INSERT INTO auth_flows (id, kind, user_id, email, step, device_name, user_agent, ip, expires_at, created_at)
-       VALUES (:id, :kind, :u, :email, :step, :device, :ua, :ip, :exp, :now)`,
+      `INSERT INTO auth_flows (id, kind, user_id, email, step, device_name, user_agent, ip, device_id, expires_at, created_at)
+       VALUES (:id, :kind, :u, :email, :step, :device, :ua, :ip, :did, :exp, :now)`,
       {
         id: sha256(token),
         kind,
@@ -67,6 +68,7 @@ export class FlowStore {
         device: meta.deviceName,
         ua: meta.userAgent,
         ip: meta.ip,
+        did: meta.deviceId ?? null,
         exp: now + FLOW_TTL_MS,
         now,
       },
@@ -75,9 +77,9 @@ export class FlowStore {
   }
 
   /** Попытка по токену; устаревшая или чужого вида — «начните заново». */
-  get(token: string, kind: FlowRow['kind']): FlowRow {
+  get(token: string, kind: FlowRow['kind'], deviceId: string | undefined): FlowRow {
     const row = this.db.get<FlowRow>('SELECT * FROM auth_flows WHERE id = :id', { id: sha256(token) });
-    if (!row || row.kind !== kind || row.expires_at < Date.now()) throw new AppError(410, ErrorCode.FlowExpired);
+    if (!row || row.kind !== kind || row.expires_at < Date.now() || !row.device_id || row.device_id !== deviceId) throw new AppError(410, ErrorCode.FlowExpired);
     return row;
   }
 
@@ -185,7 +187,8 @@ export class FlowStore {
     return (
       this.db.run('DELETE FROM auth_flows WHERE expires_at < :now', { now }).changes +
       this.db.run('DELETE FROM code_sends WHERE created_at < :t', { t: now - 86400_000 }).changes +
-      this.db.run('DELETE FROM qr_logins WHERE expires_at < :t', { t: now - 600_000 }).changes
+      this.db.run('DELETE FROM qr_logins WHERE expires_at < :t', { t: now - 600_000 }).changes +
+      this.db.run('DELETE FROM passkey_challenges WHERE expires_at <= :now', { now }).changes
     );
   }
 }

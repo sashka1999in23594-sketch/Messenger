@@ -132,24 +132,14 @@ export const sections: NavSection[] = [
       { id: 'home.following', label: 'Подписки', icon: UserCheck, path: '/home/following' },
       { id: 'home.latest', label: 'Свежее', icon: Clock, path: '/home/latest' },
       { id: 'home.popular', label: 'Популярное', icon: Flame, path: '/home/popular', keywords: ['тренды'] },
-      { id: 'home.compose', label: 'Новая публикация', icon: PenLine, path: '/feed/compose', keywords: ['пост', 'фото', 'написать'] },
+      { id: 'home.compose', label: 'Выложить', icon: PenLine, path: '/feed/compose', keywords: ['пост', 'фото', 'написать'] },
       {
         id: 'home.stories',
         label: 'Истории',
         icon: Timer,
         children: [
           { id: 'home.stories.all', label: 'Все истории', icon: Eye, path: '/stories' },
-          { id: 'home.stories.new', label: 'Новая история', icon: Plus, path: '/stories/new' },
           { id: 'home.stories.archive', label: 'Архив и Актуальное', icon: Archive, path: '/stories/archive', keywords: ['архив', 'актуальное', 'highlights'] },
-        ],
-      },
-      {
-        id: 'home.topics',
-        label: 'Темы',
-        icon: Hash,
-        children: [
-          { id: 'home.topics.hashtags', label: 'Хэштеги', icon: Hash, path: '/feed/hashtags' },
-          { id: 'home.topics.lists', label: 'Списки', icon: ScrollText, path: '/feed/lists', keywords: ['списки авторов', 'лента списка'] },
         ],
       },
       {
@@ -157,10 +147,10 @@ export const sections: NavSection[] = [
         label: 'Моё',
         icon: User,
         children: [
-          { id: 'home.mine.bookmarks', label: 'Закладки и коллекции', icon: Bookmark, path: '/feed/bookmarks', keywords: ['коллекции', 'сохранённое', 'избранное'] },
+          { id: 'home.mine.bookmarks', label: 'Сохранённые', icon: Bookmark, path: '/feed/bookmarks', keywords: ['коллекции', 'сохранённое', 'избранное'] },
           { id: 'home.mine.liked', label: 'Понравилось', icon: Heart, path: '/feed/liked' },
           { id: 'home.mine.drafts', label: 'Черновики', icon: PenLine, path: '/feed/drafts' },
-          { id: 'home.mine.scheduled', label: 'Запланированные', icon: Calendar, path: '/feed/scheduled', keywords: ['отложенные', 'расписание'] },
+          { id: 'home.mine.scheduled', label: 'Премьера', icon: Calendar, path: '/feed/scheduled', keywords: ['отложенные', 'расписание'] },
         ],
       },
     ],
@@ -174,7 +164,6 @@ export const sections: NavSection[] = [
     badge: 'chats',
     description: 'Личные переписки, группы и секретные чаты',
     children: [
-      { id: 'messenger.connect', label: 'Telegram и WhatsApp', icon: Link2, path: '/chats/connect', keywords: ['подключить телеграм', 'ватсап', 'мессенджеры', 'объединить чаты'] },
       { id: 'messenger.all', label: 'Все чаты', icon: MessagesSquare, path: '/chats', keywords: ['сообщения', 'переписка'] },
       {
         id: 'messenger.folders',
@@ -185,7 +174,6 @@ export const sections: NavSection[] = [
           { id: 'messenger.folders.direct', label: 'Личные', icon: User, path: '/chats/folder/direct' },
           { id: 'messenger.folders.groups', label: 'Группы', icon: Users, path: '/chats/folder/groups' },
           { id: 'messenger.folders.archived', label: 'Архив', icon: Archive, path: '/chats/folder/archived' },
-          { id: 'messenger.folders.custom', label: 'Свои папки', icon: Plus, path: '/chats/folders', keywords: ['папка', 'фильтр', 'сортировка'] },
         ],
       },
       { id: 'messenger.saved', label: 'Избранное', icon: Bookmark, path: '/chats/saved', keywords: ['заметки', 'saved'] },
@@ -195,10 +183,9 @@ export const sections: NavSection[] = [
         icon: Plus,
         children: [
           { id: 'messenger.create.direct', label: 'Новый чат', icon: MessageCircle, path: '/chats/new/direct' },
-          { id: 'messenger.create.group', label: 'Новая группа', icon: Users, path: '/chats/new/group', keywords: ['открытая', 'закрытая'] },
+          { id: 'messenger.create.group', label: 'Новая группа', icon: Users, path: '/chats/new/group', keywords: ['закрытая группа'] },
         ],
       },
-      { id: 'messenger.discover', label: 'Открытые группы', icon: Compass, path: '/chats/discover', keywords: ['вступить', 'найти группу'] },
       {
         id: 'messenger.contacts',
         label: 'Контакты',
@@ -206,7 +193,7 @@ export const sections: NavSection[] = [
         children: [
           { id: 'messenger.contacts.following', label: 'Мои подписки', icon: UserCheck, path: '/contacts/following' },
           { id: 'messenger.contacts.followers', label: 'Подписчики', icon: Users, path: '/contacts/followers' },
-          { id: 'messenger.contacts.suggestions', label: 'Возможно, знакомы', icon: UserPlus, path: '/contacts/suggestions', hidden: true },
+          { id: 'messenger.contacts.suggestions', label: 'Возможно, знакомы', icon: UserPlus, path: '/contacts/suggestions' },
         ],
       },
     ],
@@ -221,7 +208,9 @@ export const sections: NavSection[] = [
     description: 'Публикации авторов: реакции, комментарии и просмотры',
     children: [
       { id: 'channels.mine', label: 'Мои подписки', icon: Megaphone, path: '/channels', keywords: ['каналы', 'подписки'] },
-      { id: 'channels.discover', label: 'Обзор каналов', icon: Compass, path: '/channels/discover', keywords: ['найти канал', 'каталог'] },
+      { id: 'channels.owned', label: 'Мои каналы', icon: Megaphone, path: '/channels/mine' },
+      { id: 'channels.unread', label: 'Непрочитанные', icon: Bell, path: '/channels/unread' },
+      { id: 'channels.archived', label: 'Архив', icon: Archive, path: '/channels/archived' },
       { id: 'channels.new', label: 'Создать канал', icon: Plus, path: '/channels/new' },
     ],
   },
@@ -236,8 +225,6 @@ export const sections: NavSection[] = [
       { id: 'reels.foryou', label: 'Для вас', icon: Sparkles, path: '/reels', keywords: ['короткие видео', 'клипы', 'shorts', 'рилсы', 'кометы'] },
       { id: 'reels.following', label: 'Подписки', icon: UserCheck, path: '/reels/following' },
       { id: 'reels.popular', label: 'Популярные', icon: Flame, path: '/reels/popular' },
-      { id: 'reels.new', label: 'Загрузить в Reels', icon: Plus, path: '/reels/new', keywords: ['загрузить', 'снять', 'рилс'] },
-      { id: 'reels.mine', label: 'Мои Reels', icon: User, path: '/reels/mine' },
     ],
   },
   {
@@ -258,21 +245,13 @@ export const sections: NavSection[] = [
         icon: ListVideo,
         children: [
           { id: 'video.library.history', label: 'История', icon: History, path: '/video/history' },
+          { id: 'video.library.saved', label: 'Сохранённые', icon: Bookmark, path: '/video/saved' },
           { id: 'video.library.later', label: 'Смотреть позже', icon: Clock, path: '/video/watch-later' },
           { id: 'video.library.liked', label: 'Понравившиеся', icon: Heart, path: '/video/liked' },
           { id: 'video.library.playlists', label: 'Плейлисты', icon: ListVideo, path: '/video/playlists' },
         ],
       },
-      {
-        id: 'video.studio',
-        label: 'Студия',
-        icon: Tv,
-        children: [
-          { id: 'video.studio.dashboard', label: 'Панель автора', icon: ChartColumn, path: '/video/studio' },
-          { id: 'video.studio.content', label: 'Мой контент', icon: Clapperboard, path: '/video/studio/content' },
-          { id: 'video.studio.upload', label: 'Загрузить видео', icon: Upload, path: '/video/upload' },
-        ],
-      },
+      { id: 'video.studio.content', label: 'Мой контент', icon: Clapperboard, path: '/video/studio/content' },
     ],
   },
   {
@@ -487,6 +466,7 @@ export const sections: NavSection[] = [
           { id: 'settings.security.overview', label: 'Проверка безопасности', icon: ShieldCheck, path: '/settings/security' },
           { id: 'settings.security.password', label: 'Пароль', icon: KeyRound, path: '/settings/security/password' },
           { id: 'settings.security.2fa', label: 'Двухфакторная защита', icon: ShieldCheck, path: '/settings/security/2fa', keywords: ['2fa', 'totp', 'код', 'почта'] },
+          { id: 'settings.security.passkeys', label: 'Ключи доступа', icon: Fingerprint, path: '/settings/security/passkeys' },
           { id: 'settings.security.sessions', label: 'Устройства и сеансы', icon: Smartphone, path: '/settings/security/sessions' },
           { id: 'settings.security.apps', label: 'Разрешения приложений', icon: ShieldCheck, path: '/settings/security/apps', keywords: ['камера', 'микрофон', 'экран', 'разрешения', 'отозвать'] },
           { id: 'settings.security.keys', label: 'Ключи шифрования', icon: Fingerprint, path: '/settings/security/keys', keywords: ['e2e'] },
@@ -534,8 +514,6 @@ export const sections: NavSection[] = [
       { id: 'settings.language', label: 'Язык', icon: Languages, path: '/settings/language' },
       { id: 'settings.accessibility', label: 'Специальные возможности', icon: Accessibility, path: '/settings/accessibility' },
       { id: 'settings.shortcuts', label: 'Горячие клавиши', icon: Keyboard, path: '/settings/shortcuts' },
-      { id: 'settings.admin', label: 'Модерация', icon: Flag, path: '/admin/reports', adminOnly: true },
-      { id: 'settings.console', label: 'Консоль администратора', icon: Terminal, path: '/admin/console', adminOnly: true, ownerOnly: true, keywords: ['админ', 'блокировка', 'галочка', 'команды'] },
       { id: 'settings.about', label: 'О приложении', icon: Info, path: '/settings/about' },
     ],
   },

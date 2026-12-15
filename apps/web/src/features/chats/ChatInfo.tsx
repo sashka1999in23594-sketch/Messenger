@@ -11,7 +11,6 @@ import {
   EllipsisVertical,
   Flag,
   FolderPlus,
-  Globe,
   Hourglass,
   Link2,
   Lock,
@@ -68,12 +67,12 @@ function slowLabel(sec: number): string {
 /** Настройки чата: автоудаление, медленный режим, ссылки, обои, папки. */
 function ChatSettingsBlock({ chat }: { chat: ChatSummary }) {
   const [dialog, setDialog] = useState<'invites' | 'wallpaper' | 'folder' | 'bans' | null>(null);
-  const globalWp = usePrefs((s) => s.wallpaper ?? 'aurora');
+  const globalWp = usePrefs((s) => s.wallpaper ?? 'doodles');
   const ownWp = usePrefs((s) => s.chatWallpapers?.[chat.id] ?? null);
   const isAdmin = chat.role === 'owner' || chat.role === 'admin';
   const shared = chat.type === 'group' || chat.type === 'channel';
   const update = useMutation({
-    mutationFn: (body: { ttlSeconds?: number; slowModeSec?: number; isPublic?: boolean; commentsEnabled?: boolean }) => api.patch<ChatSummary>(`/chats/${chat.id}`, body),
+    mutationFn: (body: { ttlSeconds?: number; slowModeSec?: number; commentsEnabled?: boolean }) => api.patch<ChatSummary>(`/chats/${chat.id}`, body),
     onSuccess: (c) => {
       queryClient.setQueryData(qk.chat(chat.id), c);
       patchChat(chat.id, () => c);
@@ -86,20 +85,6 @@ function ChatSettingsBlock({ chat }: { chat: ChatSummary }) {
   return (
     <div className="info-card info-settings">
       <div className="panel__title">{chat.type === 'channel' ? 'Настройки канала' : 'Настройки чата'}</div>
-      {shared && isAdmin && (
-        <SettingRow
-          icon={chat.isPublic ? <Globe size={18} /> : <Lock size={18} />}
-          tile={chat.isPublic ? 'tile-green' : 'tile-violet'}
-          title={chat.type === 'channel' ? 'Тип канала' : 'Тип группы'}
-          description={chat.isPublic ? 'Открытый: найти и вступить может любой' : 'Закрытый: только по приглашению или ссылке'}
-          control={
-            <select className="select" value={chat.isPublic ? 'open' : 'closed'} onChange={(e) => update.mutate({ isPublic: e.target.value === 'open' })} aria-label="Тип доступа">
-              <option value="open">Открытый</option>
-              <option value="closed">Закрытый</option>
-            </select>
-          }
-        />
-      )}
       {chat.type === 'channel' && isAdmin && (
         <SettingRow
           icon={<MessageSquare size={18} />}

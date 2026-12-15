@@ -90,6 +90,31 @@ export async function deskRoutes(app: FastifyInstance): Promise<void> {
     return reply.status(201).send(toDto(own(userId, id)));
   });
 
+  app.post('/desk/items/from-message', limit, async (req, reply) => {
+    const { userId } = requireAuth(req);
+    const id = z.string().min(8).max(64);
+    const { chatId, messageId, mediaId } = parse(z.object({ chatId: id, messageId: id, mediaId: id }), req.body);
+    const media = services.chats.attachmentForDesk(userId, chatId, messageId, mediaId);
+    const item = db.tx(() => {
+      const already = db.get<Row>(
+        "SELECT * FROM desk_items WHERE user_id = :user AND media_id = :media AND kind = 'file' AND parent_id IS NULL AND trashed_at IS NULL LIMIT 1",
+        { user: userId, media: media.id },
+      );
+      if (already) return already;
+      const count = db.value<number>('SELECT COUNT(*) FROM desk_items WHERE user_id = :user', { user: userId }) ?? 0;
+      if (count >= MAX_ITEMS) throw badRequest('На столе слишком много элементов');
+      const now = Date.now();
+      const itemId = newId(now);
+      db.run(
+        `INSERT INTO desk_items (id, user_id, kind, name, media_id, created_at, updated_at)
+         VALUES (:id, :user, 'file', :name, :media, :now, :now)`,
+        { id: itemId, user: userId, name: media.original_name?.slice(0, 120) || 'Файл из чата', media: media.id, now },
+      );
+      return own(userId, itemId);
+    });
+    return reply.status(201).send(toDto(item));
+  });
+
   app.patch<{ Params: { id: string } }>('/desk/items/:id', limit, async (req) => {
     const { userId } = requireAuth(req);
     const item = own(userId, req.params.id);

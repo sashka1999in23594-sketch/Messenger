@@ -1,21 +1,21 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Globe, Lock, Megaphone, MessageCircle, Users, X } from 'lucide-react';
+import { Lock, Megaphone, MessageCircle, Users, X } from 'lucide-react';
 import { SECRET_TTL_OPTIONS, type ChatSummary, type UserSummary } from '@omni/shared';
 import { api, ApiError, errorMessage } from '../../shared/api/client';
 import { qk, queryClient } from '../../shared/api/query';
 import { getIdentity, isE2ESupported, registerDevice } from '../../shared/crypto/e2e';
 import { toast } from '../../shared/stores/ui';
-import { Avatar, Button, Input, Notice, PageHeader, Textarea, TabLinks } from '../../shared/ui';
+import { Avatar, Button, Input, Notice } from '../../shared/ui';
 import { UserPicker } from './dialogs';
 import { DetailHead } from './DetailHead';
 
 const KINDS = {
-  direct: { title: 'Новый чат', icon: <MessageCircle size={22} />, text: 'Выберите, кому написать' },
-  group: { title: 'Новая группа', icon: <Users size={22} />, text: 'Общий чат для нескольких человек' },
-  channel: { title: 'Новый канал', icon: <Megaphone size={22} />, text: 'Публикуете вы и администраторы, подписчики читают, ставят реакции и комментируют' },
-  secret: { title: 'Секретный чат', icon: <Lock size={22} />, text: 'Сквозное шифрование, только на этом устройстве' },
+  direct: { title: 'Новый чат', icon: <MessageCircle size={28} /> },
+  group: { title: 'Новая группа', icon: <Users size={28} /> },
+  channel: { title: 'Новый канал', icon: <Megaphone size={28} /> },
+  secret: { title: 'Секретный чат', icon: <Lock size={28} /> },
 } as const;
 
 function useOpen() {
@@ -40,11 +40,9 @@ function DirectForm() {
 function GroupForm() {
   const open = useOpen();
   const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
   const [members, setMembers] = useState<UserSummary[]>([]);
-  const [isPublic, setPublic] = useState(false);
   const create = useMutation({
-    mutationFn: () => api.post<ChatSummary & { skipped: string[] }>('/chats/group', { title, description, isPublic, memberIds: members.map((m) => m.id) }),
+    mutationFn: () => api.post<ChatSummary & { skipped: string[] }>('/chats/group', { title, memberIds: members.map((m) => m.id) }),
     onSuccess: (c) => {
       if (c.skipped.length) toast(`Не удалось добавить ${c.skipped.length}: их настройки приватности не позволяют`);
       open(c);
@@ -54,8 +52,6 @@ function GroupForm() {
   return (
     <div className="col gap-4">
       <Input label="Название группы" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={128} autoFocus />
-      <Textarea label="Описание" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={1000} rows={2} />
-      <AccessPicker value={isPublic} onChange={setPublic} what="группу" />
       {members.length > 0 && (
         <div className="user-pick">
           {members.map((m) => (
@@ -74,33 +70,13 @@ function GroupForm() {
   );
 }
 
-/** Открытый (найти и вступить может любой) или закрытый (по приглашению и ссылке). */
-function AccessPicker({ value, onChange, what }: { value: boolean; onChange: (v: boolean) => void; what: string }) {
-  return (
-    <div className="choice-grid choice-grid--2" role="radiogroup" aria-label="Тип доступа">
-      <button type="button" role="radio" aria-checked={value} className={`choice-card ${value ? 'choice-card--on' : ''}`} onClick={() => onChange(true)}>
-        <Globe size={22} />
-        <b>Открытый</b>
-        <span className="xs muted">Любой найдёт {what} в поиске и вступит сам</span>
-      </button>
-      <button type="button" role="radio" aria-checked={!value} className={`choice-card ${!value ? 'choice-card--on' : ''}`} onClick={() => onChange(false)}>
-        <Lock size={22} />
-        <b>Закрытый</b>
-        <span className="xs muted">Только по приглашению или ссылке</span>
-      </button>
-    </div>
-  );
-}
-
 function ChannelForm() {
   const open = useOpen();
   const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
   const [handle, setHandle] = useState('');
-  const [isPublic, setPublic] = useState(true);
   const [fields, setFields] = useState<Record<string, string>>({});
   const create = useMutation({
-    mutationFn: () => api.post<ChatSummary>('/chats/channel', { title, description, isPublic, handle: isPublic && handle ? handle : null }),
+    mutationFn: () => api.post<ChatSummary>('/chats/channel', { title, handle }),
     onSuccess: open,
     onError: (e) => {
       if (e instanceof ApiError && e.fields) setFields(e.fields);
@@ -110,19 +86,16 @@ function ChannelForm() {
   return (
     <div className="col gap-4">
       <Input label="Название канала" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={128} autoFocus error={fields.title} />
-      <Textarea label="Описание" value={description} onChange={(e) => setDescription(e.target.value)} rows={3} maxLength={1000} />
-      <AccessPicker value={isPublic} onChange={setPublic} what="канал" />
-      {isPublic && (
-        <Input
-          label="Короткая ссылка"
-          value={handle}
-          onChange={(e) => setHandle(e.target.value.toLowerCase())}
-          placeholder="my_channel"
-          hint="Латинские буквы, цифры и _ (от 3 символов)"
-          error={fields.handle}
-        />
-      )}
-      <Button size="lg" disabled={!title.trim()} loading={create.isPending} onClick={() => create.mutate()}>
+      <Input
+        label="Адрес канала"
+        value={handle}
+        onChange={(event) => setHandle(event.target.value.toLowerCase().replace(/^@/, ''))}
+        placeholder="@sunnet_news"
+        hint="Латинские буквы, цифры и подчёркивание"
+        maxLength={32}
+        error={fields.handle}
+      />
+      <Button size="lg" disabled={!title.trim() || handle.length < 3} loading={create.isPending} onClick={() => create.mutate()}>
         Создать канал
       </Button>
     </div>
@@ -170,20 +143,11 @@ export function NewChatPage({ kind: fixed }: { kind?: keyof typeof KINDS }) {
     <div className="chat-page">
       <DetailHead title={meta.title} />
       <div className="scroll">
-        <div className="page">
-          <PageHeader title={meta.title} subtitle={meta.text} icon={meta.icon} />
-          {!fixed && (
-            <>
-              <TabLinks
-                className="mb"
-                tabs={[
-                  { to: '/chats/new/direct', label: 'Чат' },
-                  { to: '/chats/new/group', label: 'Группа' },
-                ]}
-              />
-              <div style={{ height: 16 }} />
-            </>
-          )}
+        <div className="page chat-create">
+          <header className="chat-create__heading">
+            <span className="chat-create__icon">{meta.icon}</span>
+            <h1>{meta.title}</h1>
+          </header>
           {k === 'direct' && <DirectForm />}
           {k === 'group' && <GroupForm />}
           {k === 'channel' && <ChannelForm />}

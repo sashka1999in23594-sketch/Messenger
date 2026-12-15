@@ -19,6 +19,8 @@ import {
 } from '@omni/shared';
 import { api, ApiError, errorMessage } from '../../shared/api/client';
 import { Button, CodeInput, Input, PasswordInput, Segmented } from '../../shared/ui';
+import { usePrefs } from '../../shared/stores/prefs';
+import { toast } from '../../shared/stores/ui';
 import { enterSession } from '../../app/session';
 import { COUNTRIES, dialOf, withDial } from '../../shared/lib/countries';
 import { AuthLayout, AuthLinks, DOWNLOAD_LINK, HELP_LINK, minutes, mmss, PARTNERS_LINK, StepTitle, useSecondsLeft } from './ui';
@@ -175,7 +177,20 @@ export function SignupFlow() {
             repeat,
             passwordHint: hint.trim(),
           });
-          if (r.status === 'ok') enterSession(r.me);
+          if (r.status === 'ok') {
+            enterSession(r.me);
+            if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+              toast({
+                text: 'Включить уведомления о сообщениях?',
+                action: {
+                  label: 'Разрешить',
+                  onClick: () => void Notification.requestPermission().then((permission) => {
+                    usePrefs.getState().set({ desktopNotify: permission === 'granted' });
+                  }).catch(() => undefined),
+                },
+              });
+            }
+          }
         });
     }
   };

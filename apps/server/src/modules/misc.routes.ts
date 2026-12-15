@@ -1,11 +1,12 @@
 /** Маршруты небольших модулей: истории, сообщества, уведомления, поиск, жалобы, модерация. */
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { closeFriendsSchema, createCommunitySchema, createStorySchema, highlightSchema, pagination, reportSchema, searchSchema, storyReactionSchema } from '@omni/shared';
+import { STORY_BATCH_LIMIT, closeFriendsSchema, createCommunitySchema, createStorySchema, highlightSchema, pagination, reportSchema, searchSchema, storyReactionSchema } from '@omni/shared';
 import { parse } from '../lib/errors.js';
 import { requireAuth, requireRole } from '../http/request.js';
 
 type P = { Params: { id: string } };
+const storyBatch = z.object({ items: z.array(createStorySchema).min(1).max(STORY_BATCH_LIMIT) });
 
 export async function miscRoutes(app: FastifyInstance): Promise<void> {
   const { stories, communities, notifications, search, reports, posts } = app.ctx.services;
@@ -16,6 +17,25 @@ export async function miscRoutes(app: FastifyInstance): Promise<void> {
   app.post('/stories', { config: { rateLimit: { max: 30, timeWindow: '10 minutes' } } }, async (req, reply) =>
     reply.status(201).send(stories.create(requireAuth(req).userId, parse(createStorySchema, req.body))),
   );
+  app.post('/stories/batch', { config: { rateLimit: { max: 4, timeWindow: '10 minutes' } } }, async (req, reply) => {
+    const userId = requireAuth(req).userId;
+    const { items } = parse(storyBatch, req.body);
+    return reply.status(201).send({ items: stories.createBatch(userId, items) });
+  });
+  const storyDraftLimit = { rateLimit: { max: 12, timeWindow: '1 minute' } };
+  app.get('/me/story-drafts', async (req) => ({ items: stories.draftList(requireAuth(req).userId) }));
+  app.post('/me/story-drafts', { config: storyDraftLimit }, async (req, reply) => {
+    const { items } = parse(storyBatch, req.body);
+    return reply.code(201).send(stories.saveDraft(requireAuth(req).userId, items));
+  });
+  app.put<P>('/me/story-drafts/:id', { config: storyDraftLimit }, async (req) =>
+    stories.saveDraft(requireAuth(req).userId, parse(storyBatch, req.body).items, req.params.id));
+  app.delete<P>('/me/story-drafts/:id', async (req) => {
+    stories.removeDraft(requireAuth(req).userId, req.params.id);
+    return { ok: true };
+  });
+  app.post<P>('/me/story-drafts/:id/publish', { config: { rateLimit: { max: 4, timeWindow: '10 minutes' } } }, async (req, reply) =>
+    reply.code(201).send({ items: stories.publishDraft(requireAuth(req).userId, req.params.id, parse(storyBatch, req.body).items) }));
   app.post<P>('/stories/:id/view', async (req) => {
     stories.view(requireAuth(req).userId, req.params.id);
     return { ok: true };

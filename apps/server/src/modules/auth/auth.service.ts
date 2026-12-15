@@ -231,19 +231,23 @@ export class AuthService {
   }
 
   registerFailure(user: UserRow, meta: RequestMeta, type: string): void {
-    const failures = user.failed_logins + 1;
+    const after = this.db.get<{ failed_logins: number }>(
+      'UPDATE users SET failed_logins = failed_logins + 1 WHERE id = :id RETURNING failed_logins',
+      { id: user.id },
+    );
+    const failures = after?.failed_logins ?? 1;
     let lockedUntil: number | null = null;
     if (failures >= LOCK_THRESHOLD) {
       const minutes = Math.min(LOCK_MAX_MINUTES, 2 ** (failures - LOCK_THRESHOLD));
       lockedUntil = Date.now() + minutes * 60_000;
       this.log.record(user.id, 'login_locked', meta, { minutes });
     }
-    this.db.run('UPDATE users SET failed_logins = :f, locked_until = :l WHERE id = :id', { f: failures, l: lockedUntil, id: user.id });
+    if (lockedUntil) this.db.run('UPDATE users SET locked_until = max(coalesce(locked_until, 0), :l) WHERE id = :id', { l: lockedUntil, id: user.id });
     this.log.record(user.id, type, meta);
   }
 
   completeLogin(user: UserRow, meta: RequestMeta): IssuedSession {
-    const known = this.sessions.isKnownDevice(user.id, meta.userAgent);
+    const known = this.sessions.isKnownDevice(user.id, meta.deviceId ?? '');
     this.db.run('UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = :id', { id: user.id });
     this.log.record(user.id, 'login_success', meta, { device: meta.deviceName });
     if (!known) {

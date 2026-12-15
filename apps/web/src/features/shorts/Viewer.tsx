@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronDown, ChevronLeft, ChevronUp, Clapperboard, LayoutGrid, Plus, RotateCcw, Send, Sparkles, UserPlus, WifiOff } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronUp, Clapperboard, RotateCcw, Send, Sparkles, UserPlus, WifiOff } from 'lucide-react';
 import type { Post } from '@omni/shared';
 import { api, errorMessage } from '../../shared/api/client';
 import { flatPages, qk, useCursorList } from '../../shared/api/query';
@@ -187,17 +187,7 @@ function TopBar({ mode, mine, wide, showBack }: { mode: FeedMode; mine: boolean;
           <span className={cn('rl-tabs__ink', inkReady && 'is-ready')} ref={ink} aria-hidden />
         </nav>
       )}
-      <div className="rl-top__side rl-top__side--end">
-        {wide && (
-          <Link to="/reels/mine" className="rl-top__btn" aria-label="Мои Reels" title="Мои Reels">
-            <LayoutGrid size={20} />
-          </Link>
-        )}
-        <Link to="/reels/new" className={cn('rl-top__btn rl-top__btn--upload', wide && 'is-labeled')} aria-label="Загрузить Reels" title="Загрузить Reels">
-          <Plus size={wide ? 18 : 22} strokeWidth={2.6} />
-          {wide && <span>Загрузить</span>}
-        </Link>
-      </div>
+      <div className="rl-top__side rl-top__side--end" />
     </header>
   );
 }
@@ -223,14 +213,23 @@ function Feed({ mode, from, start, pool, layout, rootRef, onClean, onSheet, onAc
   const sound = useSound();
   const feed = useCursorList<Post>(qk.feed(mode, 'short'), `/feed/${mode}?kind=short`, { limit: 10, enabled: !from });
   const mineList = useCursorList<Post>(qk.userPosts(me.id, 'short'), `/users/${me.id}/posts?tab=short`, { enabled: from === 'mine' });
-  const list = from ? mineList : feed;
+  const reels = from ? mineList : feed;
+  const reelsEmpty = !from && reels.isSuccess && flatPages(reels.data).length === 0 && !start;
+  const videos = useCursorList<Post>(qk.feed(mode, 'video'), `/feed/${mode}?kind=video`, { limit: 10, enabled: reelsEmpty });
+  const list = reelsEmpty ? videos : reels;
   const first = useQuery({ queryKey: qk.post(start ?? ''), queryFn: () => api.get<Post>(`/posts/${start}`), enabled: !!start && !from });
-  const items = flatPages(list.data);
+  const items = flatPages(list.data).filter((post) => !!post.media[0]?.url);
+  const overview = useQuery({
+    queryKey: ['reels-overview'],
+    queryFn: () => api.get<{ post: Post | null }>('/reels/overview'),
+    enabled: mode === 'for-you' && reelsEmpty && videos.isSuccess && items.length === 0,
+  });
   const lead = !from && first.data?.kind === 'short' ? first.data : null;
-  const base = lead ? [lead, ...items.filter((p) => p.id !== lead.id)] : items;
+  const fallback = mode === 'for-you' && reelsEmpty ? overview.data?.post : null;
+  const base = lead ? [lead, ...items.filter((p) => p.id !== lead.id)] : items.length ? items : fallback ? [fallback] : [];
   // Новые ролики кончились — крутим те же по кругу (только в общей ленте, не в «Моих»)
   const [loops, setLoops] = useState(0);
-  const canLoop = !from && !list.hasNextPage && base.length > 0;
+  const canLoop = !fallback && !from && !list.hasNextPage && base.length > 0;
   const all = canLoop ? [...base, ...Array.from({ length: loops }, (_, n) => reshuffleReels(base, n + 1)).flat()] : base;
   const total = all.length;
 
@@ -391,7 +390,7 @@ function Feed({ mode, from, start, pool, layout, rootRef, onClean, onSheet, onAc
     return () => window.removeEventListener('keydown', onKey);
   }, [go, rootRef, sound.effective]);
 
-  if (list.isLoading || (!!start && !from && first.isLoading)) return <FeedSkeleton />;
+  if (list.isLoading || (overview.isLoading && overview.fetchStatus === 'fetching') || (!!start && !from && first.isLoading)) return <FeedSkeleton />;
   if (list.isError && !total)
     return (
       <FeedMessage
@@ -439,9 +438,6 @@ function Feed({ mode, from, start, pool, layout, rootRef, onClean, onSheet, onAc
                 <button type="button" className="rl-cta rl-cta--ghost" onClick={() => go(0)}>
                   <ChevronUp size={18} /> К началу
                 </button>
-                <Link to="/reels/new" className="rl-cta">
-                  <Plus size={18} /> Загрузить свой
-                </Link>
               </div>
             </div>
           )}
@@ -533,12 +529,7 @@ function FeedEmpty({ mode }: { mode: FeedMode | 'mine' }) {
     <FeedMessage
       icon={<Clapperboard size={30} />}
       title={mode === 'trending' ? 'Популярных Reels пока нет' : mode === 'mine' ? 'У вас пока нет Reels' : 'Reels пока нет'}
-      text="Загрузите первое вертикальное видео — его увидят все."
-      action={
-        <Link to="/reels/new" className="rl-cta">
-          <Plus size={18} /> Загрузить Reels
-        </Link>
-      }
+      text="Здесь появятся новые ролики и видео."
     />
   );
 }

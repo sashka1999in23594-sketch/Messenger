@@ -18,7 +18,7 @@ export const HELP_PATHS = {
 } as const;
 
 /** Дата вступления в силу Политики конфиденциальности и Условий использования */
-export const DOCS_EFFECTIVE = { label: '18 октября 2026 г.', iso: '2026-10-18' } as const;
+export const DOCS_EFFECTIVE = { label: '15 декабря 2026 г.', iso: '2026-12-15' } as const;
 
 /** Ссылка mailto: с темой и, при желании, заготовкой письма. */
 export function mailto(subject: string, body?: string): string {

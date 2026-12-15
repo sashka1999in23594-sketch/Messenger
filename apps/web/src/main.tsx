@@ -38,6 +38,9 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
       .register('/sw.js', { updateViaCache: 'none' })
       .then((reg) => {
         void reg.update().catch(() => undefined);
+        window.setInterval(() => {
+          if (document.visibilityState === 'visible') void reg.update().catch(() => undefined);
+        }, 60_000);
         // Проверяем обновление при каждом возврате к окну
         document.addEventListener('visibilitychange', () => {
           if (document.visibilityState === 'visible') void reg.update().catch(() => undefined);

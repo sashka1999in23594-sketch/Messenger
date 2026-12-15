@@ -1,12 +1,12 @@
 /** Полоса историй: в ленте и над списком чатов (compact). */
-import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
 import type { UserSummary } from '@omni/shared';
 import { useMe } from '../../shared/stores/session';
 import { cn } from '../../shared/lib/format';
 import { Avatar } from '../../shared/ui';
 import { useStories } from './api';
+import { ComposeHub } from '../posts/ComposeHub';
 import { StoryViewer } from './StoryViewer';
 import './stories.css';
 
@@ -24,7 +24,8 @@ export function StoryRing({ user, size, ring, className }: { user: UserSummary; 
 export function StoriesBar({ compact, hideEmpty }: { compact?: boolean; hideEmpty?: boolean }) {
   const me = useMe();
   const q = useStories();
-  const navigate = useNavigate();
+  const picker = useRef<HTMLInputElement>(null);
+  const [draft, setDraft] = useState<File[] | null>(null);
   const [open, setOpen] = useState<number | null>(null);
   const groups = q.data?.items ?? [];
   const ownIndex = groups.findIndex((gr) => gr.author.id === me.id);
@@ -38,13 +39,13 @@ export function StoriesBar({ compact, hideEmpty }: { compact?: boolean; hideEmpt
           <button
             type="button"
             className="story-chip__hit"
-            onClick={() => (own ? setOpen(ownIndex) : navigate('/stories/new'))}
+            onClick={() => (own ? setOpen(ownIndex) : picker.current?.click())}
             aria-label={own ? 'Смотреть вашу историю' : 'Добавить историю'}
           >
             <StoryRing user={me} size={size} ring={own ? (own.hasUnseen ? 'unseen' : 'seen') : null} />
             <span className="story-chip__name">Ваша история</span>
           </button>
-          <button type="button" className="story-chip__add" onClick={() => navigate('/stories/new')} aria-label="Новая история">
+          <button type="button" className="story-chip__add" onClick={() => picker.current?.click()} aria-label="Новая история">
             <Plus size={14} strokeWidth={3} />
           </button>
         </div>
@@ -66,6 +67,12 @@ export function StoriesBar({ compact, hideEmpty }: { compact?: boolean; hideEmpt
           );
         })}
       </div>
+      <input ref={picker} type="file" accept="image/*,video/*" multiple hidden onChange={(event) => {
+        const files = Array.from(event.currentTarget.files ?? []).filter((file) => /^(image|video)\//.test(file.type));
+        if (files.length) setDraft(files);
+        event.currentTarget.value = '';
+      }} />
+      {draft && <ComposeHub storyFiles={draft} onClose={() => setDraft(null)} />}
       {open !== null && <StoryViewer groups={groups} startIndex={open} onClose={() => setOpen(null)} />}
     </>
   );

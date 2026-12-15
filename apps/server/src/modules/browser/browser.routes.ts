@@ -10,7 +10,7 @@ import { lookup } from 'node:dns/promises';
 import { lookup as lookupCb, type LookupAddress } from 'node:dns';
 import { request as httpsRequest } from 'node:https';
 import type { IncomingMessage } from 'node:http';
-import { isIP } from 'node:net';
+import { BlockList, isIP } from 'node:net';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { badRequest, parse } from '../../lib/errors.js';
@@ -19,15 +19,26 @@ import { webSearch } from './websearch.js';
 
 const MAX_BYTES = 50 * 1024 * 1024;
 
-/** Внутренние и служебные адреса, куда сервер ходить не должен. */
+const deniedIPv4 = new BlockList();
+for (const [prefix, bits] of [
+  ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16],
+  ['172.16.0.0', 12], ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.88.99.0', 24], ['192.168.0.0', 16],
+  ['198.18.0.0', 15], ['198.51.100.0', 24], ['203.0.113.0', 24], ['224.0.0.0', 3],
+] as const) deniedIPv4.addSubnet(prefix, bits, 'ipv4');
+
+const globalIPv6 = new BlockList();
+globalIPv6.addSubnet('2000::', 3, 'ipv6');
+const deniedIPv6 = new BlockList();
+for (const [prefix, bits] of [['2001::', 23], ['2001:db8::', 32], ['2002::', 16], ['3fff::', 20]] as const) {
+  deniedIPv6.addSubnet(prefix, bits, 'ipv6');
+}
+
+/** Only ordinary globally routed destinations may be fetched by the server. */
 export function isPrivateAddress(ip: string): boolean {
-  const v = ip.replace(/^::ffff:/i, '');
-  if (isIP(v) === 4) {
-    const [a, b] = v.split('.').map(Number) as [number, number];
-    return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
-  }
-  const s = v.toLowerCase();
-  return s === '::1' || s === '::' || s.startsWith('fc') || s.startsWith('fd') || s.startsWith('fe80') || s.startsWith('ff');
+  const family = isIP(ip);
+  if (family === 4) return deniedIPv4.check(ip, 'ipv4');
+  if (family !== 6) return true;
+  return !globalIPv6.check(ip, 'ipv6') || deniedIPv6.check(ip, 'ipv6');
 }
 
 export async function assertPublicUrl(raw: string): Promise<URL> {
@@ -84,10 +95,10 @@ export async function browserRoutes(app: FastifyInstance): Promise<void> {
 
   app.get('/browser/search', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req) => {
     const { userId } = requireAuth(req);
-    const { q } = parse(z.object({ q: z.string().trim().min(1).max(200) }), req.query);
+    const { q, kind } = parse(z.object({ q: z.string().trim().min(1).max(200), kind: z.enum(['all', 'images', 'videos']).default('all') }), req.query);
     const sunnet = services.search.search(userId, q, 'all', 5);
     // Весь интернет (Bing, DuckDuckGo) и Википедия — сервер разбирает выдачу сам
-    const web = await webSearch(q).catch(() => []);
+    const web = await webSearch(q, kind).catch(() => []);
     return {
       web,
       sunnet: {
@@ -131,9 +142,15 @@ export async function browserRoutes(app: FastifyInstance): Promise<void> {
       seen += c.length;
       if (seen > MAX_BYTES) res!.destroy(new Error('Файл больше 50 МБ'));
     });
-    const name = decodeURIComponent(url.pathname.split('/').pop() || 'файл').slice(0, 120);
+    let name = url.pathname.split('/').pop() || 'файл';
+    try { name = decodeURIComponent(name); } catch { /* retain the URL-encoded filename */ }
+    name = name.replace(/[\p{Cc}\p{Cf}\\/:*?"<>|]/gu, '_').slice(0, 120);
+    if (/\.(?:exe|msi|dll|ps1|cmd|bat|vbs|js|jse|scr|reg|lnk|com|apk|app|dmg|sh|pkg|deb|rpm|appimage|jar)$/i.test(name)) {
+      res.destroy();
+      throw badRequest('Установщики и исполняемые файлы запрещены');
+    }
     try {
-      const media = await services.media.store(userId, limited, { originalName: name, anyFile: true });
+      const media = await services.media.store(userId, limited, { originalName: name });
       return { media, name };
     } catch (e) {
       throw badRequest(e instanceof Error && /тип|формат|не поддерж/i.test(e.message) ? 'Такой тип файла нельзя сохранить: разрешены картинки, видео, звук, PDF и ZIP' : e instanceof Error ? e.message : 'Не удалось сохранить файл');

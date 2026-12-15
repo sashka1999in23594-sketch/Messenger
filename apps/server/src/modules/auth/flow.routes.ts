@@ -58,13 +58,14 @@ export async function flowRoutes(app: FastifyInstance): Promise<void> {
   app.post('/auth/flow/code', { config: stepLimit }, async (req, reply) => {
     noStore(reply);
     const input = parse(flowCodeSchema, req.body);
-    return services.authFlow.verifyCode(input.flow, input.code, requestMeta(req));
+    const result = services.authFlow.verifyCode(input.flow, input.code, requestMeta(req));
+    return 'token' in result ? signIn(reply, result) : result;
   });
 
   app.post('/auth/flow/hint', { config: stepLimit }, async (req, reply) => {
     noStore(reply);
     const input = parse(flowTokenSchema, req.body);
-    return services.authFlow.hint(input.flow);
+    return services.authFlow.hint(input.flow, requestMeta(req));
   });
 
   app.post('/auth/flow/password', { config: stepLimit }, async (req, reply) => {
@@ -83,7 +84,7 @@ export async function flowRoutes(app: FastifyInstance): Promise<void> {
   app.post('/auth/flow/back', { config: stepLimit }, async (req, reply) => {
     noStore(reply);
     const input = parse(flowTokenSchema, req.body);
-    return services.authFlow.back(input.flow);
+    return services.authFlow.back(input.flow, requestMeta(req));
   });
 
   app.post('/auth/flow/forgot', { config: sendLimit }, async (req, reply) => {
@@ -148,13 +149,13 @@ export async function flowRoutes(app: FastifyInstance): Promise<void> {
   app.post('/auth/signup/resend', { config: sendLimit }, async (req, reply) => {
     noStore(reply);
     const input = parse(flowTokenSchema, req.body);
-    return services.signup.resend(input.flow);
+    return services.signup.resend(input.flow, requestMeta(req));
   });
 
   app.post('/auth/signup/verify', { config: stepLimit }, async (req, reply) => {
     noStore(reply);
     const input = parse(flowCodeSchema, req.body);
-    return services.signup.verify(input.flow, input.code);
+    return services.signup.verify(input.flow, input.code, requestMeta(req));
   });
 
   app.get('/auth/signup/available', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req, reply) => {

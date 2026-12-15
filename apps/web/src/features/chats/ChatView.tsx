@@ -13,7 +13,6 @@ import {
   Eraser,
   Flag,
   Forward,
-  Info,
   Link2,
   Lock,
   LogOut,
@@ -41,7 +40,7 @@ import { activityLabel, cn, fullDate, lastSeen, members, plural, randomId } from
 import { Avatar, Button, confirm, ErrorState, IconButton, Loading, Menu, Modal, ReportDialog, useMenu, Verified } from '../../shared/ui';
 import { useImmersive } from '../../app/layout/Shell';
 import { activeChat, forgetChat, onIncomingMessage, patchChat, patchMessage, removeMessage, upsertMessage, type LocalMessage, type MessagesPage } from './cache';
-import { Composer, type ComposerSubmit } from './Composer';
+import { Composer, type ComposerHandle, type ComposerSubmit } from './Composer';
 import { ForwardDialog, InChatSearch } from './dialogs';
 import { ReadersDialog, ScheduledListDialog, scheduledKey } from './extras';
 import { MessageList, scrollToEl, type MessageActions } from './Messages';
@@ -64,8 +63,13 @@ const pending = new Map<string, PendingBody>();
 /** Дополнительные кнопки в шапке чата (например, «Участники» в компании). */
 export const ChatHeaderExtra = createContext<ReactNode>(null);
 
-export function ChatView() {
-  const { chatId = '' } = useParams();
+export function ChatView({ chatIdOverride, onOpened, onForgotten }: {
+  chatIdOverride?: string;
+  onOpened?: (id: string) => void;
+  onForgotten?: (id: string) => void;
+} = {}) {
+  const { chatId: routeId } = useParams();
+  const chatId = chatIdOverride ?? routeId ?? '';
   const me = useMe();
   const navigate = useNavigate();
   // Каналы открываются в своём разделе, чаты компаний и сообществ — в своём, остальные — в мессенджере
@@ -74,7 +78,9 @@ export function ChatView() {
   const headerExtra = useContext(ChatHeaderExtra);
   useImmersive(true);
   const toggleInfo = useChatUi((s) => s.toggleInfo);
+  const [profileOpen, setProfileOpen] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const composerRef = useRef<ComposerHandle>(null);
   const [atBottom, setAtBottom] = useState(true);
   const [replyTo, setReplyTo] = useState<LocalMessage | null>(null);
   const [editing, setEditing] = useState<{ msg: LocalMessage; text: string } | null>(null);
@@ -109,12 +115,16 @@ export function ChatView() {
 
   const chatQ = useQuery({ queryKey: qk.chat(chatId), queryFn: () => api.get<ChatSummary>(`/chats/${chatId}`), enabled: !!chatId });
   const chat = chatQ.data;
+  useEffect(() => {
+    if (chat?.id) onOpened?.(chat.id);
+    else if ((chatQ.error as { status?: number } | null)?.status === 404) onForgotten?.(chatId);
+  }, [chat?.id, chatId, chatQ.error, onOpened, onForgotten]);
   const msgsQ = useInfiniteQuery<MessagesPage, Error, InfiniteData<MessagesPage, number | undefined>, readonly unknown[], number | undefined>({
     queryKey: qk.messages(chatId),
     initialPageParam: undefined,
     queryFn: ({ pageParam }) => api.get<MessagesPage>(`/chats/${chatId}/messages?limit=50${pageParam ? `&before=${pageParam}` : ''}`),
     getNextPageParam: (last) => (last.hasMore ? last.items[0]?.seq : undefined),
-    enabled: !!chatId,
+    enabled: !!chatId && !chat?.canReclaim,
     staleTime: Infinity,
   });
   const messages = useMemo(() => (msgsQ.data ? [...msgsQ.data.pages].reverse().flatMap((p) => p.items) : []), [msgsQ.data]);
@@ -396,10 +406,27 @@ export function ChatView() {
 
   const removeChat = async () => {
     const leaving = (chat.type === 'group' || chat.type === 'channel') && chat.role !== 'owner';
-    const ok = await confirm({ title: leaving ? `Покинуть «${chat.title}»?` : 'Удалить чат?', danger: true, confirmLabel: leaving ? 'Покинуть' : 'Удалить' });
+    const delayed = chat.type === 'channel' && chat.role === 'owner';
+    const ok = await confirm({
+      title: leaving ? `Покинуть «${chat.title}»?` : delayed ? 'Запланировать удаление канала?' : 'Удалить чат?',
+      text: delayed ? 'Канал будет удалён через 7 дней. До этого удаление можно отменить в меню.' : undefined,
+      danger: true,
+      confirmLabel: leaving ? 'Покинуть' : delayed ? 'Запланировать' : 'Удалить',
+    });
     if (!ok) return;
-    await api.del(`/chats/${chatId}`);
+    try {
+      await api.del(`/chats/${chatId}`);
+    } catch (error) {
+      toast({ text: errorMessage(error), kind: 'error' });
+      return;
+    }
+    if (delayed) {
+      toast('Канал будет удалён через 7 дней');
+      void queryClient.invalidateQueries({ queryKey: qk.chat(chatId) });
+      return;
+    }
     forgetChat(chatId);
+    onForgotten?.(chatId);
     navigate(base);
   };
 
@@ -439,7 +466,7 @@ export function ChatView() {
           </button>
           <button
             className="chat-header__info"
-            onClick={() => ((chat.type === 'direct' || chat.type === 'secret') && chat.peer ? navigate(`/u/${chat.peer.username}`) : toggleInfo())}
+            onClick={() => ((chat.type === 'direct' || chat.type === 'secret') && chat.peer ? navigate(`/u/${chat.peer.username}`) : setProfileOpen(true))}
             aria-label={(chat.type === 'direct' || chat.type === 'secret') && chat.peer ? 'Открыть профиль' : 'Информация о чате'}
           >
             <ChatAvatar chat={chat} size={40} online={presence?.online} />
@@ -474,15 +501,7 @@ export function ChatView() {
                 </IconButton>
               </>
             )}
-            {chat.type !== 'secret' && (
-              <IconButton label="Поиск в чате" className="chat-header__wide" onClick={() => setSearchOpen(true)}>
-                <Search size={20} />
-              </IconButton>
-            )}
             {headerExtra}
-            <IconButton label="Информация" onClick={toggleInfo} className="chat-header__wide">
-              <Info size={20} />
-            </IconButton>
             <IconButton label="Ещё" onClick={(e) => headerMenu.openFromEvent(e)}>
               <EllipsisVertical size={21} />
             </IconButton>
@@ -529,9 +548,23 @@ export function ChatView() {
         </div>
       )}
 
-      <div className="chat-body">
-        {msgsQ.isLoading ? (
+      <div className="chat-body" onDragOver={(event) => {
+        if (composerRef.current && chat.type !== 'secret' && event.dataTransfer.types.includes('Files')) event.preventDefault();
+      }} onDrop={(event) => {
+        if (!composerRef.current || chat.type === 'secret' || !event.dataTransfer.files.length) return;
+        event.preventDefault();
+        event.stopPropagation();
+        composerRef.current.attach(Array.from(event.dataTransfer.files));
+      }}>
+        {chat.canReclaim ? null : msgsQ.isLoading ? (
           <Loading />
+        ) : msgsQ.isError ? (
+          <ErrorState error={msgsQ.error} onRetry={() => void msgsQ.refetch()} />
+        ) : chat.type === 'direct' && !chat.system && messages.length === 0 ? (
+          <div className="chat-greeting">
+            <img src="/illustrations/chat-greeting.webp" width={164} height={164} alt="" />
+            <h2>Сообщений пока нет</h2>
+          </div>
         ) : (
           <MessageList
             selection={selecting ? new Set(selected.keys()) : undefined}
@@ -558,6 +591,7 @@ export function ChatView() {
 
       {canWrite ? (
         <Composer
+          ref={composerRef}
           chat={chat}
           replyTo={replyTo}
           editing={editing}
@@ -593,7 +627,7 @@ export function ChatView() {
           <div className="composer__readonly">
             {!isMember ? (
               <Button pill loading={join.isPending} onClick={() => join.mutate()}>
-                {chat.type === 'channel' ? 'Подписаться' : 'Вступить в группу'}
+                {chat.canReclaim ? 'Вернуться' : chat.type === 'channel' ? 'Подписаться' : 'Вступить в группу'}
               </Button>
             ) : chat.type === 'channel' ? (
               <Button
@@ -626,7 +660,6 @@ export function ChatView() {
             hidden: !isMember,
           },
           { label: chat.pinned ? 'Открепить чат' : 'Закрепить чат', icon: <Pin size={18} />, onClick: () => prefs.mutate({ pinned: !chat.pinned }), hidden: !isMember },
-          { label: 'Информация', icon: <Info size={18} />, onClick: toggleInfo },
           {
             label: 'Скопировать ссылку',
             icon: <Link2 size={18} />,
@@ -674,14 +707,39 @@ export function ChatView() {
           },
           'separator',
           {
-            label: (chat.type === 'group' || chat.type === 'channel') && chat.role !== 'owner' ? 'Покинуть' : 'Удалить чат',
+            label: (chat.type === 'group' || chat.type === 'channel') && chat.role !== 'owner' ? 'Покинуть' : chat.type === 'channel' ? 'Удалить канал' : 'Удалить чат',
             icon: (chat.type === 'group' || chat.type === 'channel') && chat.role !== 'owner' ? <LogOut size={18} /> : <Trash2 size={18} />,
             danger: true,
-            hidden: !isMember || chat.system,
+            hidden: !isMember || chat.system || !!chat.deleteAfter,
             onClick: () => void removeChat(),
+          },
+          {
+            label: 'Отменить удаление канала',
+            icon: <CalendarClock size={18} />,
+            hidden: chat.role !== 'owner' || !chat.deleteAfter,
+            onClick: () => void api.post<ChatSummary>(`/chats/${chatId}/cancel-deletion`)
+              .then((updated) => patchChat(chatId, () => updated))
+              .catch((error) => toast({ text: errorMessage(error), kind: 'error' })),
           },
         ]}
       />
+      {profileOpen && (
+        <Modal open title={chat.title} onClose={() => setProfileOpen(false)}>
+          <div className="chat-profile">
+            <ChatAvatar chat={chat} size={72} />
+            {chat.handle && <button type="button" className="chip" onClick={() => void navigator.clipboard.writeText(`@${chat.handle}`).then(() => toast('Адрес скопирован'))}>@{chat.handle}</button>}
+            {chat.description && <p>{chat.description}</p>}
+            {chat.type === 'channel' && chat.handle && (
+              <button type="button" className="chip" onClick={() => void navigator.clipboard.writeText(new URL(`/channels/${chat.id}`, location.origin).href).then(() => toast('Ссылка скопирована'))}>
+                <Link2 size={16} /> Скопировать ссылку
+              </button>
+            )}
+            {chat.role && (chat.type === 'group' || chat.type === 'channel') && (
+              <Button variant="secondary" onClick={() => { setProfileOpen(false); toggleInfo(); }}>Участники и настройки</Button>
+            )}
+          </div>
+        </Modal>
+      )}
       {forwarding && <ForwardDialog chatId={chatId} message={forwarding} onClose={() => setForwarding(null)} />}
       {forwardMany && (
         <ForwardDialog

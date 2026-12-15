@@ -65,6 +65,7 @@ export function PostComposer({
   onDraftSaved,
   variant = 'card',
   onCancel,
+  onDirtyChange,
 }: {
   communityId?: string;
   quoteOf?: Post;
@@ -75,6 +76,7 @@ export function PostComposer({
   onDraftSaved?: (d: PostDraft) => void;
   variant?: 'card' | 'sheet';
   onCancel?: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const me = useMe();
   const navigate = useNavigate();
@@ -82,20 +84,33 @@ export function PostComposer({
   const [visibility, setVisibility] = useState<Visibility>(draft?.visibility ?? 'public');
   const [files, setFiles] = useState<Pending[]>(() => (draft?.media ?? []).map(fromMedia));
   const [scheduling, setScheduling] = useState(false);
+  const [commentsDisabled, setCommentsDisabled] = useState(draft?.commentsDisabled ?? false);
+  const objectUrls = useRef(new Set<string>());
+  useEffect(() => () => {
+    objectUrls.current.forEach((url) => URL.revokeObjectURL(url));
+    objectUrls.current.clear();
+  }, []);
   const canDraft = !communityId && !quoteOf;
   const fileInput = useRef<HTMLInputElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   useAutosize(area, text);
   const left = LIMITS.postMax - text.length;
 
+  const releasePreview = (url: string) => {
+    if (objectUrls.current.delete(url)) URL.revokeObjectURL(url);
+  };
+
   const add = (list: FileList) => {
     for (const file of [...list].slice(0, 4 - files.length)) {
       const id = `${Date.now()}-${Math.random()}`;
-      setFiles((f) => [...f, { id, preview: URL.createObjectURL(file), isVideo: file.type.startsWith('video/'), local: true, progress: 0, media: null }]);
+      const preview = URL.createObjectURL(file);
+      objectUrls.current.add(preview);
+      setFiles((f) => [...f, { id, preview, isVideo: file.type.startsWith('video/'), local: true, progress: 0, media: null }]);
       uploadAny(file, { onProgress: (p) => setFiles((f) => f.map((x) => (x.id === id ? { ...x, progress: p } : x))) })
         .then((media) => setFiles((f) => f.map((x) => (x.id === id ? { ...x, media } : x))))
         .catch((e) => {
           toast({ text: errorMessage(e), kind: 'error' });
+          releasePreview(preview);
           setFiles((f) => f.filter((x) => x.id !== id));
         });
     }
@@ -103,10 +118,10 @@ export function PostComposer({
 
   const reset = () => {
     setText('');
-    files.forEach((f) => f.local && URL.revokeObjectURL(f.preview));
+    files.forEach((f) => releasePreview(f.preview));
     setFiles([]);
   };
-  const draftBody = (publishAt: string | null) => ({ kind: 'note', text: text.trim(), mediaIds: files.map((f) => f.media!.id), visibility, commentsDisabled: false, publishAt });
+  const draftBody = (publishAt: string | null) => ({ kind: 'note', text: text.trim(), mediaIds: files.map((f) => f.media!.id), visibility, commentsDisabled, publishAt });
 
   const publish = useMutation({
     mutationFn: async () => {
@@ -120,6 +135,7 @@ export function PostComposer({
         mediaIds: files.map((f) => f.media!.id),
         visibility,
         communityId,
+        commentsDisabled,
         repostOfId: quoteOf?.id,
       });
     },
@@ -160,6 +176,7 @@ export function PostComposer({
   const uploading = files.some((f) => !f.media);
   const canPost = !uploading && left >= 0 && (text.trim().length > 0 || files.length > 0 || !!quoteOf);
   const dirty = text.trim().length > 0 || files.length > 0;
+  useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
   const cancel = async () => {
     if (dirty && !(await confirm({ title: 'Закрыть без публикации?', text: 'Текст и вложения пропадут. Чтобы вернуться к ним позже, сохраните черновик.', confirmLabel: 'Закрыть', danger: true }))) return;
     onCancel?.();
@@ -210,7 +227,7 @@ export function PostComposer({
                         <i style={{ width: `${f.progress * 100}%` }} />
                       </div>
                     )}
-                    <button type="button" className="cmp__remove" aria-label="Убрать вложение" onClick={() => setFiles((l) => l.filter((x) => x.id !== f.id))}>
+                    <button type="button" className="cmp__remove" aria-label="Убрать вложение" onClick={() => { releasePreview(f.preview); setFiles((l) => l.filter((x) => x.id !== f.id)); }}>
                       <X size={15} />
                     </button>
                   </div>
@@ -254,15 +271,21 @@ export function PostComposer({
         ) : (
           <span />
         )}
+        {!quoteOf && (
+          <label className="cmp__comments">
+            <input type="checkbox" checked={!commentsDisabled} onChange={(e) => setCommentsDisabled(!e.target.checked)} />
+            Комментарии
+          </label>
+        )}
         <span className="grow" />
-        {left < 200 && <span className={cn('cmp__counter', left < 100 && 'cmp__counter--warn', left < 0 && 'cmp__counter--over')}>{left}</span>}
+        {(variant === 'card' || left < 200) && <span className={cn('cmp__counter', left < 100 && 'cmp__counter--warn', left < 0 && 'cmp__counter--over')}>{left}</span>}
         {variant === 'card' && publishButton}
       </div>
       {visMenu.element}
       {scheduling && (
         <ScheduleDialog
           title="Запланировать публикацию"
-          hint="Публикация выйдет автоматически в выбранное время. До этого её можно изменить в разделе «Запланированные»."
+          hint="Публикация выйдет автоматически в выбранное время. До этого её можно изменить в разделе «Премьера»."
           initial={draft?.publishAt ? new Date(draft.publishAt) : undefined}
           onClose={() => setScheduling(false)}
           onSchedule={async (at) => {

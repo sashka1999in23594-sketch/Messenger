@@ -66,7 +66,7 @@ describe('реестр навигации', () => {
     expect(findByPath('/settings/security/2fa')?.node.id).toBe('settings.security.2fa');
     expect(findByPath('/chats/folder/groups')?.node.id).toBe('messenger.folders.groups');
     expect(sectionFor('/channels/01ABC').id).toBe('channels');
-    expect(findByPath('/channels/discover')?.node.id).toBe('channels.discover');
+    expect(findByPath('/channels/mine')?.node.id).toBe('channels.owned');
     expect(sectionFor('/reels/mine').id).toBe('reels');
     expect(sectionFor('/home/popular').id).toBe('home');
   });

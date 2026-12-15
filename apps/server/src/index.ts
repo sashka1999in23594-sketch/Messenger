@@ -3,6 +3,7 @@ import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
 import { checkWrite, DbBackup, restoreDb, type RestoreResult } from './db/backup.js';
 import { DEMO_PASSWORD, seedDemo } from './db/demo.js';
+import { publishOverview } from './db/overview.js';
 import { startJobs } from './jobs.js';
 import { S3Storage } from './lib/s3.js';
 
@@ -29,7 +30,7 @@ if (storage) {
         ? 'копии ещё нет — начинаем с новой базы'
         : 'база на локальном диске, копия будет обновляться';
   app.log.info(`Хранилище ${storage.label}: ${how}`);
-} else if (config.isProd) {
+} else if (config.isProd && process.env.RENDER) {
   app.log.warn('Внешнее хранилище не подключено: на хостинге с временным диском (бесплатный Render) данные пропадут при перезапуске. См. README → «Данные не пропадают».');
 }
 
@@ -40,6 +41,7 @@ if (config.demoSeed) {
     app.log.info(`Демо-данные загружены за ${Date.now() - started} мс (вход: sasha / ${DEMO_PASSWORD})`);
   }
 }
+await publishOverview(app).catch((error: unknown) => app.log.error({ err: error }, 'Не удалось опубликовать ролик Sunnet'));
 const stopJobs = startJobs(app);
 const backup = storage ? new DbBackup(app.ctx.db, storage, path.join(config.dataDir, 'backup'), app.log, restored.from === 'backup') : null;
 backup?.start(config.backupIntervalMs);

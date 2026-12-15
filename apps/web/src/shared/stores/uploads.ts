@@ -25,13 +25,11 @@ export const useUploads = create<UploadsState>((set) => ({
   jobs: [],
   start: (name) => {
     const id = ++seq;
-    set((s) => ({ jobs: [...s.jobs, { id, name, progress: 0, state: 'up' }] }));
+    set((s) => ({ jobs: [...s.jobs.filter((job) => job.state === 'up' || job.id > id - 30), { id, name, progress: 0, state: 'up' }] }));
     return id;
   },
   progress: (id, p) => set((s) => ({ jobs: s.jobs.map((j) => (j.id === id ? { ...j, progress: Math.max(j.progress, Math.min(1, p)) } : j)) })),
   finish: (id, ok) => {
     set((s) => ({ jobs: s.jobs.map((j) => (j.id === id ? { ...j, progress: ok ? 1 : j.progress, state: ok ? 'done' : 'error' } : j)) }));
-    // Готовая карточка ещё немного видна — чтобы успела «упасть» в облако
-    setTimeout(() => set((s) => ({ jobs: s.jobs.filter((j) => j.id !== id) })), ok ? 1600 : 3200);
   },
 }));

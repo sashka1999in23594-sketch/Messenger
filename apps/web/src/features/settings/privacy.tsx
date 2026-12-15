@@ -10,11 +10,15 @@ export function PrivacySettings({ section }: { section: 'profile' | 'messages' |
   if (section === 'profile') {
     return (
       <SettingsPage title="Видимость профиля" icon={<User size={22} />}>
-        <Panel footer="В закрытом профиле публикации, истории и списки подписок видят только одобренные вами подписчики. Новые подписчики отправляют заявку.">
-          <SettingRow title="Закрытый профиль" description="Подписка — только по заявке" control={<Switch checked={privacy.isPrivate} onChange={(v) => update({ isPrivate: v })} label="Закрытый профиль" />} />
+        <Panel>
+          <SettingRow title="Закрытый профиль" control={<Switch checked={privacy.isPrivate} onChange={(v) => update({ isPrivate: v })} label="Закрытый профиль" />} />
+          <SettingRow title="Показывать в поиске" control={<Switch checked={privacy.showInSearch} onChange={(v) => update({ showInSearch: v })} label="Показывать в поиске" />} />
         </Panel>
-        <Panel footer="Если выключено, вас можно найти только по точному имени пользователя.">
-          <SettingRow title="Показывать в поиске" description="И в рекомендациях «Кого почитать»" control={<Switch checked={privacy.showInSearch} onChange={(v) => update({ showInSearch: v })} label="Показывать в поиске" />} />
+        <Panel title="Кто видит моих подписчиков и подписки">
+          <AudienceSelect value={privacy.showFollowers ?? 'everyone'} onChange={(v) => update({ showFollowers: v })} label="Видимость подписок" />
+        </Panel>
+        <Panel title="Кто видит мои репосты">
+          <AudienceSelect value={privacy.showReposts ?? 'everyone'} onChange={(v) => update({ showReposts: v })} label="Видимость репостов" />
         </Panel>
       </SettingsPage>
     );

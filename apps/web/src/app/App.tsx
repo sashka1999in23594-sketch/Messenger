@@ -7,11 +7,9 @@ import { applyPrefs, usePrefs } from '../shared/stores/prefs';
 import { useMediaQuery } from '../shared/hooks';
 import { useSession } from '../shared/stores/session';
 import { Aurora, ConfirmHost, Loading, SunSplash, Toasts } from '../shared/ui';
-import { UploadFx } from '../shared/ui/UploadFx';
 import { GuestApp } from '../features/auth/GuestApp';
 import { AppRoutes } from './routes';
 import { bootstrapSession, retryBootstrap } from './session';
-import { useEffect as useTick, useState } from 'react';
 
 /** Внешний вид применяется к <html> при любом изменении настроек. */
 function PrefsSync() {
@@ -44,31 +42,6 @@ function PrefsSync() {
  */
 const Desktop = lazy(() => lazyRetry(() => import('../features/desktop/Desktop')).then((m) => ({ default: m.Desktop })));
 
-/** Экран пробуждения: этапы и таймер, чтобы было видно, что идёт работа. */
-function WakeSplash() {
-  const since = useSession((s) => s.wakingSince);
-  const seen = useSession((s) => s.serverSeen);
-  const [now, setNow] = useState(Date.now());
-  useTick(() => {
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, []);
-  const sec = since ? (now - since) / 1000 : 0;
-  return (
-    <SunSplash
-      label="Сервер отдыхал после простоя и сейчас просыпается. Обычно это до минуты — вход сохранён, а приложение само обновится до свежей версии прямо сейчас."
-      elapsed={sec}
-      stages={[
-        { label: 'Интернет', state: 'done' },
-        { label: 'Сервер найден', state: seen || sec > 6 ? 'done' : 'now' },
-        { label: 'Обновление приложения', state: seen || sec > 6 ? 'done' : 'now' },
-        { label: 'Запуск', state: seen || sec > 6 ? 'now' : 'wait' },
-        { label: 'Ваш сеанс', state: 'wait' },
-      ]}
-    />
-  );
-}
-
 function Gate() {
   const status = useSession((s) => s.status);
   // На компьютере (широкий экран, мышь) Sunnet — это окна на рабочем столе;
@@ -78,14 +51,14 @@ function Gate() {
     void bootstrapSession();
   }, []);
   if (status === 'loading') return <SunSplash label="Загружаем…" />;
-  if (status === 'waking') return <WakeSplash />;
+  if (status === 'waking') return <SunSplash label="Подключение к Sunnet…" />;
   if (status === 'offline')
     return (
       <SunSplash
         offline={{
           title: 'Сервер Sunnet не отвечает',
           text: navigator.onLine
-            ? 'Мы ждали 2,5 минуты. Сервер остановлен или перегружен. Ваш вход сохранён — ничего не потеряно.'
+            ? 'Не удалось подключиться. Попробуйте ещё раз.'
             : 'Нет подключения к интернету. Проверьте сеть — вход сохранён.',
         }}
         onRetry={retryBootstrap}
@@ -119,7 +92,6 @@ export function App() {
       <Gate />
       <Toasts />
       <ConfirmHost />
-      <UploadFx />
     </QueryClientProvider>
   );
 }

@@ -213,7 +213,9 @@ async function createPeer(): Promise<RTCPeerConnection> {
   const remote = new MediaStream();
   useCall.setState({ remoteStream: remote });
   peer.ontrack = (e) => {
-    for (const t of e.streams[0]?.getTracks() ?? [e.track]) if (!remote.getTracks().includes(t)) remote.addTrack(t);
+    if (pc !== peer || remote.getTracks().includes(e.track)) return;
+    remote.addTrack(e.track);
+    e.track.addEventListener('ended', () => remote.removeTrack(e.track), { once: true });
     useCall.setState({ remoteStream: remote });
   };
   peer.onicecandidate = (e) => {

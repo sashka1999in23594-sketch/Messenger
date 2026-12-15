@@ -3,7 +3,7 @@
  * или выбирается, загружается сразу, а пока идёт загрузка — заполняются
  * сведения: название, описание с главами, доступ, комментарии и премьера.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import {
   CalendarClock,
@@ -101,12 +101,14 @@ export function UploadVideoForm({
   onDone,
   premiereDefault,
   autoPick,
+  initialFile,
 }: {
   kind: 'video' | 'short';
   onDone: (p: Post) => void;
   premiereDefault?: boolean;
   /** Сразу открыть выбор файла (нажали «+» — значит, хотят загрузить) */
   autoPick?: boolean;
+  initialFile?: File;
 }) {
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
@@ -134,7 +136,7 @@ export function UploadVideoForm({
   }, [autoPick]);
   useEffect(() => () => void (preview && URL.revokeObjectURL(preview)), [preview]);
 
-  const pick = (f: File) => {
+  const pick = useCallback((f: File) => {
     if (!f.type.startsWith('video/')) return toast({ text: 'Выберите видеофайл', kind: 'error' });
     abort.current?.abort();
     const ctrl = new AbortController();
@@ -142,9 +144,7 @@ export function UploadVideoForm({
     setFile(f);
     setPreview(URL.createObjectURL(f));
     setMeta(null);
-    if (!title)
-      setTitle(
-        f.name
+    setTitle((current) => current || f.name
           .replace(/\.[^.]+$/, '')
           .replace(/[_]+/g, ' ')
           .slice(0, LIMITS.titleMax),
@@ -157,12 +157,18 @@ export function UploadVideoForm({
         if (ctrl.signal.aborted) return;
         toast({ text: errorMessage(e), kind: 'error' });
         setFile(null);
+        setPreview(null);
       });
-  };
+  }, []);
+
+  useEffect(() => {
+    if (initialFile) pick(initialFile);
+  }, [initialFile, pick]);
 
   const reset = () => {
     abort.current?.abort();
     setFile(null);
+    setPreview(null);
     setMedia(null);
     setProgress(0);
   };
@@ -171,7 +177,7 @@ export function UploadVideoForm({
     mutationFn: () =>
       api.post<Post>('/posts', {
         kind,
-        title: isVideo ? title.trim() : undefined,
+        title: title.trim() || undefined,
         text: withLinks(text, links),
         mediaIds: [media!.id],
         visibility,
@@ -266,9 +272,8 @@ export function UploadVideoForm({
       <div className="vup__grid">
         <div className="vup__form">
           <h2 className="vup__h">Сведения</h2>
-          {isVideo && (
-            <label className="vup-field">
-              <span className="vup-field__label">Название (обязательно)</span>
+          <label className="vup-field">
+              <span className="vup-field__label">{isVideo ? 'Название (обязательно)' : 'Название'}</span>
               <textarea
                 className="vup-field__input"
                 rows={2}
@@ -281,7 +286,6 @@ export function UploadVideoForm({
                 {title.length}/{LIMITS.titleMax}
               </span>
             </label>
-          )}
           <label className="vup-field">
             <span className="vup-field__label">{isVideo ? 'Описание' : 'Подпись'}</span>
             <textarea

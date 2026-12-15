@@ -20,7 +20,7 @@ import type {
 } from '@omni/shared';
 import { SYSTEM_USER_ID, ErrorCode, extractMentions, LIMITS } from '@omni/shared';
 import type { Db } from '../../db/index.js';
-import { bool, iso } from '../../db/index.js';
+import { bool, iso, isoOrNull } from '../../db/index.js';
 import { AppError, badRequest, blocked, conflict, forbidden, notFound, privacyRestricted } from '../../lib/errors.js';
 import { newId } from '../../lib/ids.js';
 import type { KeysService } from '../keys/keys.service.js';
@@ -81,15 +81,18 @@ const MAX_REACTIONS_PER_USER = 3;
 /** Сколько дней у вышедшего владельца есть на возвращение, прежде чем права уйдут наследнику. */
 const OWNERSHIP_GRACE_MS = 7 * 24 * 3600 * 1000;
 
-export type ChatFolder = 'all' | 'direct' | 'groups' | 'channels' | 'secret' | 'archived' | 'unread';
+export type ChatFolder = 'all' | 'direct' | 'groups' | 'channels' | 'channel-mine' | 'channel-unread' | 'channel-archived' | 'secret' | 'archived' | 'unread';
 
 const FOLDER_SQL: Record<ChatFolder, string> = {
   all: "m.archived = 0 AND c.type != 'channel'",
   direct: "m.archived = 0 AND c.type IN ('direct', 'saved')",
   groups: "m.archived = 0 AND c.type = 'group'",
   channels: "m.archived = 0 AND c.type = 'channel'",
+  'channel-mine': "m.archived = 0 AND c.type = 'channel' AND m.role IN ('owner', 'admin')",
+  'channel-unread': "m.archived = 0 AND c.type = 'channel' AND c.last_seq > max(m.last_read_seq, m.cleared_seq)",
+  'channel-archived': "m.archived = 1 AND c.type = 'channel'",
   secret: "c.type = 'secret'",
-  archived: 'm.archived = 1',
+  archived: "m.archived = 1 AND c.type != 'channel'",
   unread: "m.archived = 0 AND c.type != 'channel' AND c.last_seq > max(m.last_read_seq, m.cleared_seq)",
 };
 
@@ -141,6 +144,7 @@ export class ChatsService {
   /** Как loadChat, но по пути завершает передачу владения, если истёк 7-дневный срок. */
   private chat(chatId: string): ChatRow {
     const c = this.loadChat(chatId);
+    if (c.delete_after != null && c.delete_after <= Date.now() && this.deleteChannel(c.id, Date.now())) throw notFound('Канал удалён');
     if (c.owner_left_at == null) return c;
     return this.finalizeOwnership(c) ? this.loadChat(chatId) : c;
   }
@@ -150,7 +154,7 @@ export class ChatsService {
     if (preferred && preferred !== exclude && this.member(chatId, preferred)) return preferred;
     const next = this.db.get<{ user_id: string }>(
       `SELECT user_id FROM chat_members WHERE chat_id = :c AND user_id != :ex
-       ORDER BY CASE role WHEN 'admin' THEN 0 WHEN 'member' THEN 1 ELSE 2 END, joined_at LIMIT 1`,
+       ORDER BY CASE role WHEN 'admin' THEN 0 WHEN 'member' THEN 1 ELSE 2 END, joined_at, rowid LIMIT 1`,
       { c: chatId, ex: exclude ?? '' },
     );
     return next?.user_id ?? null;
@@ -236,7 +240,7 @@ export class ChatsService {
     const member = this.member(chatId, userId);
     if (!member) {
       // Публичный канал/группа можно просматривать без вступления
-      if (this.canPreview(chat, userId)) return this.summarize(chat, null, userId);
+      if (this.canPreview(chat, userId) || (chat.owner_id === userId && chat.owner_left_at != null)) return this.summarize(chat, null, userId);
       throw notFound('Чат не найден');
     }
     return this.summarize(chat, member, userId);
@@ -318,6 +322,8 @@ export class ChatsService {
       peerReadSeq,
       pinned: bool(member?.pinned),
       archived: bool(member?.archived),
+      deleteAfter: isoOrNull(chat.delete_after),
+      canReclaim: chat.owner_id === userId && chat.owner_left_at != null,
       mutedUntil: member?.muted_until && member.muted_until > Date.now() ? iso(member.muted_until) : null,
       pinnedMessage: pinned && !pinned.deleted_at ? this.messagesRepo.preview(pinned) : null,
       secret,
@@ -417,7 +423,6 @@ export class ChatsService {
     input: { title: string; description: string; memberIds: string[]; avatarMediaId?: string | null; isPublic?: boolean; handle?: string | null },
   ): ChatSummary & { skipped: string[] } {
     if (input.avatarMediaId) this.media.assertOwned(userId, [input.avatarMediaId], ['image']);
-    if (input.handle) this.assertHandleFree(input.handle);
     const skipped: string[] = [];
     const id = this.db.tx(() => {
       const chatId = this.insertChat({
@@ -425,8 +430,7 @@ export class ChatsService {
         title: input.title,
         description: input.description,
         owner_id: userId,
-        handle: input.handle ?? null,
-        is_public: input.isPublic ? 1 : 0,
+        is_public: 0,
         avatar_media_id: input.avatarMediaId ?? null,
       });
       this.addMember(chatId, userId, 'owner');
@@ -449,15 +453,16 @@ export class ChatsService {
     input: { title: string; description: string; handle?: string | null; isPublic: boolean; avatarMediaId?: string | null },
   ): ChatSummary {
     if (input.avatarMediaId) this.media.assertOwned(userId, [input.avatarMediaId], ['image']);
-    if (input.handle) this.assertHandleFree(input.handle);
     const id = this.db.tx(() => {
+      const handle = input.handle ?? `channel_${newId().slice(-12).toLowerCase()}`;
+      this.assertHandleFree(handle);
       const chatId = this.insertChat({
         type: 'channel',
         title: input.title,
         description: input.description,
         owner_id: userId,
-        handle: input.handle ?? null,
-        is_public: input.isPublic ? 1 : 0,
+        handle,
+        is_public: 1,
         avatar_media_id: input.avatarMediaId ?? null,
       });
       this.addMember(chatId, userId, 'owner');
@@ -525,6 +530,10 @@ export class ChatsService {
       if (!shared) throw badRequest('Эти настройки есть только у групп и каналов');
       if (!this.isAdmin(member)) throw forbidden('Только администраторы могут менять эти настройки');
       if (input.commentsEnabled !== undefined && chat.type !== 'channel') throw badRequest('Комментарии бывают только в каналах');
+      if (!chat.space_id && input.isPublic !== undefined && Number(input.isPublic) !== chat.is_public)
+        throw badRequest('Тип доступа чата нельзя изменить');
+      if (!chat.space_id && chat.type === 'channel' && chat.is_public && input.handle === null)
+        throw badRequest('У открытого канала должен быть адрес');
       if (input.handle) this.assertHandleFree(input.handle, chatId);
       this.db.run(
         `UPDATE chats SET is_public = coalesce(:pub, is_public), comments_enabled = coalesce(:com, comments_enabled),
@@ -610,6 +619,18 @@ export class ChatsService {
     const { chat, member } = this.access(chatId, userId);
     if (chat.type === 'group' || chat.type === 'channel') {
       if (member.role !== 'owner') return this.leave(userId, chatId);
+      if (chat.type === 'channel') {
+        const at = Date.now() + OWNERSHIP_GRACE_MS;
+        const scheduled = this.db.run(
+          'UPDATE chats SET delete_after = :at WHERE id = :id AND delete_after IS NULL',
+          { id: chatId, at },
+        );
+        if (scheduled.changes) {
+          this.system?.post(userId, `Канал «${chat.title}» будет удалён через 7 дней. Отменить удаление можно в меню канала.`);
+          this.hub.sendToUsers(this.memberIds(chatId), { t: 'chat.changed', chatId });
+        }
+        return;
+      }
       const ids = this.memberIds(chatId);
       this.db.run('UPDATE chats SET deleted_at = :now WHERE id = :id', { now: Date.now(), id: chatId });
       this.hub.sendToUsers(ids, { t: 'chat.removed', chatId });
@@ -631,6 +652,37 @@ export class ChatsService {
       u: userId,
     });
     this.hub.sendToUser(userId, { t: 'chat.removed', chatId });
+  }
+
+  cancelChannelDeletion(userId: string, chatId: string): ChatSummary {
+    const { chat, member } = this.access(chatId, userId);
+    if (chat.type !== 'channel' || member.role !== 'owner') throw forbidden('Отменить удаление может только владелец канала');
+    const updated = this.db.run('UPDATE chats SET delete_after = NULL WHERE id = :id AND delete_after IS NOT NULL', { id: chatId });
+    if (updated.changes) {
+      this.system?.post(userId, `Удаление канала «${chat.title}» отменено.`);
+      this.hub.sendToUsers(this.memberIds(chatId), { t: 'chat.changed', chatId });
+    }
+    return this.get(userId, chatId);
+  }
+
+  private deleteChannel(chatId: string, now: number): boolean {
+    const deleted = this.db.run(
+      "UPDATE chats SET deleted_at = :now WHERE id = :id AND type = 'channel' AND deleted_at IS NULL AND delete_after <= :now",
+      { id: chatId, now },
+    );
+    if (!deleted.changes) return false;
+    this.hub.sendToUsers(this.memberIds(chatId), { t: 'chat.removed', chatId });
+    return true;
+  }
+
+  sweepOwnership(now = Date.now()): number {
+    const expired = this.db.all<ChatRow>(
+      'SELECT * FROM chats WHERE deleted_at IS NULL AND (delete_after <= :now OR owner_left_at <= :cutoff) ORDER BY created_at LIMIT 100',
+      { now, cutoff: now - OWNERSHIP_GRACE_MS },
+    );
+    return expired.filter((chat) => chat.delete_after != null && chat.delete_after <= now
+      ? this.deleteChannel(chat.id, now)
+      : this.finalizeOwnership(chat)).length;
   }
 
   clearHistory(userId: string, chatId: string): void {
@@ -656,33 +708,21 @@ export class ChatsService {
       this.db.tx(() => {
         this.db.run('DELETE FROM chat_members WHERE chat_id = :c AND user_id = :u', { c: chatId, u: userId });
         if (chat.type === 'channel') bumpStat(this.db, 'channel_leaves', chatId);
-        if (heir) {
-          this.db.run('UPDATE chats SET member_count = member_count - 1, owner_left_at = :now, owner_heir_id = :h WHERE id = :id', {
-            now,
-            h: heir,
-            id: chatId,
-          });
-        } else {
-          // Больше никого не осталось — удаляем чат
-          this.db.run('UPDATE chats SET member_count = member_count - 1, deleted_at = :now WHERE id = :id', { now, id: chatId });
-        }
+        this.db.run('UPDATE chats SET member_count = member_count - 1, owner_left_at = :now, owner_heir_id = :h WHERE id = :id', {
+          now,
+          h: heir,
+          id: chatId,
+        });
       });
-      if (heir) {
-        const heirName = this.users.summary(heir)?.displayName ?? 'участник';
-        this.systemMessage(
-          chatId,
-          userId,
-          isGroup
-            ? `покинул(а) группу. Если не вернётся за 7 дней, владельцем станет ${heirName}`
-            : `покинул(а) канал. Если не вернётся за 7 дней, владельцем станет ${heirName}`,
-        );
-        this.system?.post(
-          userId,
-          `Вы вышли из ${isGroup ? 'группы' : 'канала'} «${chat.title || 'без названия'}». ` +
-            `У вас есть 7 дней, чтобы вернуться и снова стать владельцем — откройте ${isGroup ? 'группу' : 'канал'} и нажмите «Вернуться». ` +
-            `Если не вернётесь, владельцем станет ${heirName}.`,
-        );
-      }
+      const heirName = heir ? this.users.summary(heir)?.displayName ?? 'участник' : null;
+      const next = heirName ? `владельцем станет ${heirName}` : isGroup ? 'группа будет удалена' : 'канал будет удалён';
+      this.systemMessage(chatId, userId, `вышел(ла). Если не вернётся за 7 дней, ${next}`);
+      this.system?.post(
+        userId,
+        `Вы вышли из ${isGroup ? 'группы' : 'канала'} «${chat.title || 'без названия'}». ` +
+          `У вас есть 7 дней, чтобы вернуться. Если не вернётесь, ${next}. ` +
+          `/${isGroup ? 'chats' : 'channels'}/${chatId}`,
+      );
       this.hub.sendToUser(userId, { t: 'chat.removed', chatId });
       return;
     }
@@ -705,12 +745,10 @@ export class ChatsService {
       this.finalizeOwnership(chat);
       throw badRequest('Срок возврата истёк: владельцем стал другой участник');
     }
-    const already = !!this.member(chatId, userId);
     this.db.tx(() => {
       this.addMember(chatId, userId, chat.type === 'channel' ? 'subscriber' : 'member');
       this.db.run("UPDATE chat_members SET role = 'owner' WHERE chat_id = :c AND user_id = :u", { c: chatId, u: userId });
-      this.db.run('UPDATE chats SET member_count = member_count + :inc, owner_left_at = NULL, owner_heir_id = NULL WHERE id = :c', {
-        inc: already ? 0 : 1,
+      this.db.run('UPDATE chats SET owner_left_at = NULL, owner_heir_id = NULL WHERE id = :c', {
         c: chatId,
       });
     });
@@ -843,16 +881,33 @@ export class ChatsService {
   }
 
   discover(userId: string, q: string | undefined, limit = 30): ChatSummary[] {
+    const term = q?.trim().replace(/^@/, '') || null;
     const rows = this.db.all<ChatRow>(
-      `SELECT * FROM chats WHERE is_public = 1 AND deleted_at IS NULL AND space_id IS NULL AND type IN ('channel', 'group')
+      `SELECT * FROM chats WHERE is_public = 1 AND deleted_at IS NULL AND space_id IS NULL AND type = 'channel'
          AND (:q IS NULL OR title LIKE :like ESCAPE '\\' OR handle LIKE :like ESCAPE '\\')
-       ORDER BY member_count DESC, created_at DESC LIMIT :limit`,
-      { q: q ?? null, like: q ? `%${likeEscape(q)}%` : null, limit },
+       ORDER BY CASE WHEN handle = :q THEN 0 ELSE 1 END, member_count DESC, created_at DESC LIMIT :limit`,
+      { q: term, like: term ? `%${likeEscape(term)}%` : null, limit },
     );
     return rows.map((c) => this.summarize(c, this.member(c.id, userId) ?? null, userId));
   }
 
   // ─── Сообщения ────────────────────────────────────────────────────────────
+
+  attachmentForDesk(userId: string, chatId: string, messageId: string, mediaId: string) {
+    const { chat, member } = this.access(chatId, userId);
+    if (chat.type === 'secret') throw notFound();
+    const media = this.db.get<{ id: string; original_name: string | null }>(
+      `SELECT media.id, media.original_name FROM message_media mm
+       JOIN media ON media.id = mm.media_id JOIN messages m ON m.id = mm.message_id
+       WHERE m.id = :message AND m.chat_id = :chat AND m.seq > :cleared
+         AND mm.media_id = :media AND media.deleted_at IS NULL AND m.deleted_at IS NULL
+         AND (m.expires_at IS NULL OR m.expires_at > :now)
+         AND NOT EXISTS (SELECT 1 FROM message_hidden h WHERE h.message_id = m.id AND h.user_id = :user)`,
+      { user: userId, chat: chatId, message: messageId, media: mediaId, cleared: member.cleared_seq, now: Date.now() },
+    );
+    if (!media) throw notFound();
+    return media;
+  }
 
   messages(userId: string, chatId: string, opts: { before?: number; after?: number; limit: number }): { items: Message[]; hasMore: boolean } {
     const chat = this.chat(chatId);

@@ -130,7 +130,7 @@ describe('почта: восстановление пароля', () => {
 
     const again = await new Client(app).post('/auth/password/reset', { login: user.username, code, newPassword: 'yet-another-passphrase-7' });
     expect(again.status).toBe(400);
-    expect(lastMail(email).subject).toContain('Пароль сброшен');
+    expect(lastMail(email, 'Пароль сброшен').subject).toContain('Пароль сброшен');
   });
 });
 

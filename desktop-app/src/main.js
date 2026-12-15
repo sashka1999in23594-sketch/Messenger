@@ -89,17 +89,12 @@ async function start() {
     },
   );
   app.on('activate', showMainWindow); // клик по значку в Dock
-  keepServerAwake(); // пока приложение живёт (даже свёрнутое в трей) — не даём серверу заснуть
 
-  // Запуск вместе с системой (или после фонового обновления) — без окон
   const hidden = process.argv.includes('--hidden') || app.getLoginItemSettings().wasOpenedAsHidden || updates.consumeHiddenMarker();
-  if (hidden && (tray || isMac)) {
-    createWindow();
-    void waitForServer(() => !!mainWindow).then(() => loadSite());
-    void startBackgroundUpdates()();
-    return;
-  }
-  await launch();
+  createWindow();
+  loadSite();
+  if (!hidden || (!tray && !isMac)) mainWindow.once('ready-to-show', showMainWindow);
+  void startBackgroundUpdates()();
 }
 
 // ─── Окно запуска ────────────────────────────────────────────────────────────
@@ -142,50 +137,14 @@ function closeLauncher() {
   if (win && !win.isDestroyed()) win.close();
 }
 
-/** Как у Roblox: обновление → подключение к серверу → Sunnet. */
-async function launch() {
-  openLauncher();
-  setLauncher({ phase: 'checking' });
-  const info = await updates.findUpdate(15_000);
-  if (info && launcher) {
-    try {
-      setLauncher({ phase: 'downloading', version: info.version, percent: 0 });
-      await updates.download((p) =>
-        setLauncher({ phase: 'downloading', version: info.version, percent: p.percent, transferred: p.transferred, total: p.total, speed: p.bytesPerSecond }),
-      );
-      setLauncher({ phase: 'installing' });
-      await delay(900);
-      quitting = true;
-      updates.install();
-      return;
-    } catch {
-      setLauncher({ phase: 'error', text: 'Не получилось обновиться — запускаем текущую версию' });
-      await delay(1800);
-    }
-  }
-  if (!launcher) return;
-  setLauncher({ phase: 'connecting' });
-  await waitForServer(() => !!launcher);
-  if (!launcher) return;
-  setLauncher({ phase: 'starting' });
-  createWindow();
-  loadSite();
-  // Главное окно показываем, когда Sunnet уже нарисовался (но не дольше 20 секунд)
-  await Promise.race([new Promise((resolve) => mainWindow?.webContents.once('did-finish-load', resolve)), delay(20_000)]);
-  await delay(300);
-  closeLauncher();
-  showMainWindow();
-  startBackgroundUpdates();
-}
-
-/** Как часто приложение спрашивает, не вышла ли новая версия */
-const UPDATE_CHECK_MS = 5 * 60 * 1000;
+const UPDATE_CHECK_MS = 60_000;
 let updating = false;
+let checking = false;
 
 /** Идёт ли звонок — посреди разговора не обновляемся. */
 async function inCall() {
   if (!mainWindow || mainWindow.isDestroyed()) return false;
-  const js = "!!document.querySelector('.room-win, .room-mobile, .room-pill, .call-screen')";
+  const js = "!!document.querySelector('.room-win, .room-mobile, .room-pill, .call-screen, .call-pill')";
   return withTimeout(mainWindow.webContents.executeJavaScript(js), 2000).catch(() => false);
 }
 
@@ -196,11 +155,18 @@ async function inCall() {
  */
 function startBackgroundUpdates() {
   const check = async () => {
-    if (updating) return;
-    const info = await updates.findUpdate(20_000);
-    if (!info || updating) return;
-    if (await inCall()) return void setTimeout(check, 60_000);
-    updating = true;
+    if (updating || checking) return;
+    checking = true;
+    try {
+      const info = await updates.findUpdate(15_000);
+      if (!info || await inCall()) return;
+      updating = true;
+      await applyUpdate(info);
+    } finally {
+      checking = false;
+    }
+  };
+  const applyUpdate = async (info) => {
     const visible = mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible();
     if (!visible) {
       try {
@@ -235,18 +201,6 @@ function startBackgroundUpdates() {
   return check;
 }
 
-// ─── Сервер не спит, пока приложение запущено ────────────────────────────────
-// Бесплатный сервер засыпает после простоя. Пока Sunnet работает (в том числе
-// свёрнутый в трей или запущенный вместе с системой), раз в несколько минут
-// тихо дёргаем /health — тогда при открытии окна всё готово, без ожидания.
-function keepServerAwake() {
-  const ping = () => void net.fetch(HEALTH_URL, { cache: 'no-store', signal: AbortSignal.timeout(20_000) }).catch(() => {});
-  ping();
-  // 4 минуты: с запасом под усыпление бесплатного тарифа (~15 минут простоя),
-  // чтобы сервер не успевал заснуть, а база (и сеанс) не терялись при его перезапуске.
-  setInterval(ping, 4 * 60 * 1000).unref?.();
-}
-
 // ─── Сервер ──────────────────────────────────────────────────────────────────
 
 /** Одна попытка проверки — не дольше этого: зависший запрос не должен останавливать загрузку */
@@ -258,7 +212,7 @@ const OPEN_ANYWAY_MS = 30_000;
 async function serverAnswers() {
   const check = async (doFetch) => {
     const res = await doFetch(HEALTH_URL, { cache: 'no-store' });
-    if (res.status >= 502 && res.status <= 504) throw new Error(`HTTP ${res.status}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return true;
   };
   try {
@@ -409,8 +363,6 @@ function showMainWindow() {
     createWindow();
     loadSite();
   }
-  // Открыли из трея, а сайт ещё не загрузился (сервер просыпается) — экран загрузки
-  if (!mainWindow.webContents.getURL()) wake();
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
   mainWindow.focus();

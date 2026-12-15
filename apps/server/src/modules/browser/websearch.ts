@@ -64,7 +64,9 @@ export function parseDuckHtml(html: string): WebResult[] {
     if (!a) continue;
     let href = decode(a[1]!);
     const uddg = href.match(/[?&]uddg=([^&]+)/);
-    if (uddg) href = decodeURIComponent(uddg[1]!);
+    if (uddg) {
+      try { href = decodeURIComponent(uddg[1]!); } catch { continue; }
+    }
     if (href.startsWith('//')) href = `https:${href}`;
     const url = cleanUrl(href);
     if (!url || /duckduckgo\.com\/y\.js/.test(url)) continue; // реклама
@@ -93,9 +95,10 @@ async function wikipedia(q: string): Promise<WebResult[]> {
 }
 
 /** Сводная выдача: сначала интернет, Википедия в конце; без повторов, не больше 24 ссылок. */
-export async function webSearch(q: string): Promise<WebResult[]> {
-  const enc = encodeURIComponent(q);
-  const [bing, wiki] = await Promise.allSettled([get(`https://www.bing.com/search?format=rss&setlang=ru&cc=RU&count=30&q=${enc}`).then(parseBingRss), wikipedia(q)]);
+export async function webSearch(q: string, kind: 'all' | 'images' | 'videos' = 'all'): Promise<WebResult[]> {
+  const scoped = kind === 'images' ? `${q} фото изображения` : kind === 'videos' ? `${q} видео` : q;
+  const enc = encodeURIComponent(scoped);
+  const [bing, wiki] = await Promise.allSettled([get(`https://www.bing.com/search?format=rss&setlang=ru&cc=RU&count=30&q=${enc}`).then(parseBingRss), kind === 'all' ? wikipedia(q) : Promise.resolve([])]);
   let web = bing.status === 'fulfilled' ? bing.value : [];
   if (web.length < 5) {
     const duck = await get(`https://html.duckduckgo.com/html/?kl=ru-ru&q=${enc}`).then(parseDuckHtml).catch(() => []);
@@ -110,5 +113,15 @@ export async function webSearch(q: string): Promise<WebResult[]> {
       seen.add(key);
       return true;
     })
-    .slice(0, 24);
+    .map((result, index) => {
+      const words = q.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+      const stems = words.map((word) => word.length > 5 ? word.slice(0, -2) : word);
+      const title = result.title.toLowerCase();
+      const text = result.snippet.toLowerCase();
+      const points = stems.reduce((score, stem) => score + (title.includes(stem) ? 5 : text.includes(stem) ? 2 : 0), 0);
+      return { result, index, points };
+    })
+    .sort((a, b) => b.points - a.points || a.index - b.index)
+    .slice(0, 24)
+    .map(({ result }) => result);
 }

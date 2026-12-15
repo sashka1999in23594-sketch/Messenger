@@ -33,6 +33,7 @@ export interface ChatRow {
   member_count: number;
   created_at: number;
   updated_at: number;
+  delete_after: number | null;
   deleted_at: number | null;
 }
 

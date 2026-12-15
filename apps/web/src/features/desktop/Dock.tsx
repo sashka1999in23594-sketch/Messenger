@@ -4,8 +4,9 @@
  * Увеличение считается напрямую в стилях элементов, без перерисовки React.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppWindow, EyeOff, PinOff, ShieldCheck, SquarePlus, X } from 'lucide-react';
+import { AppWindow, EyeOff, PinOff, ShieldCheck, SquarePlus, Terminal, X } from 'lucide-react';
 import { ComposeHub } from '../posts/ComposeHub';
+import { useMe } from '../../shared/stores/session';
 import { useBadge } from '../../app/layout/Rail';
 import { cn } from '../../shared/lib/format';
 import { AccountMenu, MeAvatar } from './Account';
@@ -211,6 +212,7 @@ function DockSun() {
 }
 
 export function Dock() {
+  const me = useMe();
   const dock = useDeskPrefs((s) => s.dock);
   const pinned = dockIds(dock)
     .map((id) => appById(id))
@@ -312,6 +314,14 @@ export function Dock() {
           ))}
         {minimized && <span ref={endRef} className="dock__sep" aria-hidden />}
         {!minimized && <span ref={endRef} className="dock__anchor" aria-hidden />}
+        {(me.owner || me.role === 'moderator' || me.role === 'admin') && (
+          <div className="dock-item" data-mag>
+            <button type="button" className="dock-item__btn" aria-label="Модерация" onClick={() => openPath(me.owner ? '/admin/console' : '/admin/reports', { newWindow: true })}>
+              <span className="dock-item__tile dock-terminal"><Terminal size={24} /></span>
+            </button>
+            <Tip>{me.owner ? 'Консоль Sunnet' : 'Модерация'}</Tip>
+          </div>
+        )}
         <DockAccount />
       </div>
     </nav>

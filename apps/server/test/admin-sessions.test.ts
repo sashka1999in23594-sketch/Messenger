@@ -11,32 +11,33 @@ afterAll(async () => {
   await app.close();
 });
 
-describe('сеанс переживает потерю базы', () => {
-  it('подписанный токен восстанавливает удалённую строку сеанса', async () => {
+describe('устройства и отзыв сеанса', () => {
+  it('сеанс проверяется только по сохранённой строке', async () => {
     const { client, user } = await registerUser(app);
     expect((await client.get('/auth/session')).body.me.id).toBe(user.id);
     // Имитируем откат базы к копии без этого сеанса (диск Render временный)
     app.ctx.db.run('DELETE FROM sessions WHERE user_id = :id', { id: user.id });
     const again = await client.get('/auth/session');
-    expect(again.body.me?.id).toBe(user.id);
+    expect(again.body.me).toBeNull();
   });
 
-  it('поддельная подпись не восстанавливает сеанс', async () => {
+  it('перенос токена в другой браузер без метки устройства не создаёт сеанс', async () => {
+    const { client } = await registerUser(app);
+    const anotherDevice = new Client(app);
+    anotherDevice.cookies.set('omni_sid', client.cookies.get('omni_sid')!);
+    expect((await anotherDevice.get('/auth/session')).body.me).toBeNull();
+  });
+
+  it('ротация сохраняет сеанс и отзывает старый токен', async () => {
     const { client, user } = await registerUser(app);
-    app.ctx.db.run('DELETE FROM sessions WHERE user_id = :id', { id: user.id });
-    const sid = client.cookies.get('omni_sid')!;
-    client.cookies.set('omni_sid', sid.slice(0, -4) + 'AAAA');
+    const old = client.cookies.get('omni_sid')!;
+    expect((await client.post('/auth/session/rotate')).status).toBe(200);
+    expect(client.cookies.get('omni_sid')).not.toBe(old);
+    expect((await client.get('/auth/session')).body.me.id).toBe(user.id);
+    client.cookies.set('omni_sid', old);
     expect((await client.get('/auth/session')).body.me).toBeNull();
   });
 
-  it('смена пароля обнуляет старые подписанные токены', async () => {
-    const { client, user } = await registerUser(app);
-    const thief = new Client(app);
-    thief.cookies.set('omni_sid', client.cookies.get('omni_sid')!);
-    app.ctx.db.run("UPDATE users SET password_hash = 'scrypt$changed' WHERE id = :id", { id: user.id });
-    app.ctx.db.run('DELETE FROM sessions WHERE user_id = :id', { id: user.id });
-    expect((await thief.get('/auth/session')).body.me).toBeNull();
-  });
 });
 
 describe('консоль администратора', () => {

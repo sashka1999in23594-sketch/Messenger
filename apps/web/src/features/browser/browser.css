@@ -673,3 +673,19 @@
     flex: 1 0 100%;
   }
 }
+
+.brw-res__filters {
+  display: flex;
+  gap: 8px;
+  margin-block-end: 16px;
+}
+
+.brw-res__filters .chip[aria-pressed='true'] {
+  background: var(--accent);
+  color: white;
+}
+
+.brw__dl progress {
+  width: calc(100% - 6px);
+  accent-color: var(--accent);
+}

@@ -45,7 +45,7 @@ export const username = z
   .string()
   .trim()
   .toLowerCase()
-  .regex(USERNAME_RE, 'От 3 до 32 символов: латинские буквы, цифры и _');
+  .regex(USERNAME_RE, 'От 3 до 21 символа: латинские буквы, цифры и _');
 
 export const slug = z
   .string()
@@ -334,6 +334,8 @@ export const privacySettingsSchema = z
     isPrivate: z.boolean(),
     whoCanMessage: audience,
     whoCanComment: audience,
+    showFollowers: audience,
+    showReposts: audience,
     lastSeenVisibility: audience,
     readReceipts: z.boolean(),
     showInSearch: z.boolean(),
@@ -636,6 +638,8 @@ export const createCommentSchema = z.object({
 });
 
 export const viewSchema = z.object({ progressSec: z.number().min(0).max(86400 * 10).default(0) });
+
+export const STORY_BATCH_LIMIT = 8;
 
 export const createStorySchema = z.object({
   mediaId: id,

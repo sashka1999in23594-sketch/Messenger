@@ -67,8 +67,8 @@ export class SignupService {
   }
 
   /** «Отправить снова»: первый раз через 30 с, далее раз в минуту — без общего лимита. */
-  async resend(token: string): Promise<SignupState> {
-    const row = this.store.get(token, 'signup');
+  async resend(token: string, meta: RequestMeta): Promise<SignupState> {
+    const row = this.store.get(token, 'signup', meta.deviceId);
     if (row.step !== 'email_code') throw badRequest('Почта уже подтверждена');
     const cooldownMs = row.resent >= 1 ? 60_000 : 30_000;
     const wait = row.sent_at ? Math.ceil((row.sent_at + cooldownMs - Date.now()) / 1000) : 0;
@@ -78,8 +78,8 @@ export class SignupService {
     return this.state(token, row.id);
   }
 
-  verify(token: string, code: string): SignupState {
-    const row = this.store.get(token, 'signup');
+  verify(token: string, code: string, meta: RequestMeta): SignupState {
+    const row = this.store.get(token, 'signup', meta.deviceId);
     if (row.step !== 'email_code') throw badRequest('Почта уже подтверждена');
     const result = this.store.check(row, 'code', code);
     if (result !== 'ok') {
@@ -106,7 +106,7 @@ export class SignupService {
   }
 
   async complete(input: SignupCompleteInput, meta: RequestMeta): Promise<IssuedSession> {
-    const row = this.store.get(input.flow, 'signup');
+    const row = this.store.get(input.flow, 'signup', meta.deviceId);
     if (row.step !== 'details') throw badRequest('Сначала подтвердите почту');
     const email = row.email!;
     if (this.emailTaken(email)) throw conflict('Эта почта уже привязана к аккаунту — войдите в него', { email: 'Почта уже привязана к аккаунту' });

@@ -1,20 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Bookmark, Flame, Hash, Heart, ImagePlus, Newspaper, TrendingUp, X } from 'lucide-react';
+import { Flame, Hash, ImagePlus, Newspaper, TrendingUp, X } from 'lucide-react';
 import type { Hashtag, Post, UserSummary } from '@omni/shared';
 import { api, errorMessage } from '../../shared/api/client';
 import { flatPages, qk, queryClient, useCursorList } from '../../shared/api/query';
 import { useMe } from '../../shared/stores/session';
 import { toast, useCrumb } from '../../shared/stores/ui';
 import { compactNumber, plural } from '../../shared/lib/format';
-import { Avatar, Button, EmptyState, ErrorState, IconButton, ListSkeleton, LoadMore, UserRow } from '../../shared/ui';
+import { Avatar, Button, EmptyState, ErrorState, IconButton, ListSkeleton, LoadMore } from '../../shared/ui';
 import { CommentsSection } from '../posts/Comments';
 import { PostCard, PostSkeleton } from '../posts/PostCard';
-import { ComposeSheet, PostComposer } from '../posts/PostComposer';
+import { ComposeHub } from '../posts/ComposeHub';
 import { useHiddenPosts } from '../posts/hidden';
 import { StoriesBar } from '../stories';
-import { CollectionsStrip } from '../social/collections-strip';
 import { UnderlineTabs, usePullToRefresh } from '../misc/kit';
 import '../posts/posts.css';
 
@@ -32,7 +31,7 @@ function reshuffle<T>(arr: T[], seed: number): T[] {
 /** Сколько раз лента повторяется по кругу — защита от бесконечного роста DOM. */
 const MAX_LOOPS = 40;
 
-/** Лента публикаций с бесконечной подгрузкой. В ленты встраивается блок рекомендаций. */
+/** Лента публикаций с бесконечной подгрузкой.  */
 export function PostList({
   queryKey,
   path,
@@ -42,7 +41,7 @@ export function PostList({
   queryKey: readonly unknown[];
   path: string;
   empty?: React.ReactNode;
-  /** Подпись в конце ленты + предложение кого добавить */
+  /** Повторять ленту после последней страницы */
   endNote?: boolean;
 }) {
   const list = useCursorList<Post>(queryKey, path, { limit: 20 });
@@ -60,7 +59,7 @@ export function PostList({
   if (list.error) return <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
   if (!items.length) return <>{empty ?? <EmptyState icon={<Newspaper size={28} />} title="Пока пусто" text="Подпишитесь на интересных людей — их публикации появятся здесь" />}</>;
   // Лента закончилась: вместо «постов больше нет» показываем те же публикации заново,
-  // каждый круг — в новом порядке, и один раз предлагаем, кого добавить.
+  // каждый круг — в новом порядке.
   const looping = !!endNote && !list.hasNextPage && items.length > 0;
   return (
     <>
@@ -71,7 +70,6 @@ export function PostList({
         <LoadMore hasMore loading={list.isFetchingNextPage} onLoad={() => void list.fetchNextPage()} />
       ) : looping ? (
         <>
-          <SuggestStrip title="Кого добавить" />
           {Array.from({ length: loops }, (_, n) => (
             <div key={`loop-${n}`} className="feed-loop">
               {reshuffle(items, n + 1).map((p) => (
@@ -133,50 +131,6 @@ export function FollowButton({ user, size = 'sm' }: { user: UserSummary; size?: 
     >
       {follow.isSuccess ? (follow.data.status === 'pending' ? 'Заявка' : 'Вы подписаны') : 'Подписаться'}
     </Button>
-  );
-}
-
-export function WhoToFollow({ limit = 5 }: { limit?: number }) {
-  const q = useQuery({ queryKey: ['suggestions'], queryFn: () => api.get<{ items: UserSummary[] }>('/users/suggestions') });
-  if (!q.data?.items.length) return null;
-  return (
-    <div className="panel">
-      <div className="panel__title">Кого почитать</div>
-      {q.data.items.slice(0, limit).map((u) => (
-        <UserRow key={u.id} user={u} action={<FollowButton user={u} />} />
-      ))}
-    </div>
-  );
-}
-
-/** Карточки людей, кого можно добавить — показываем в конце ленты. */
-function SuggestStrip({ title = 'Кого добавить' }: { title?: string }) {
-  const q = useQuery({ queryKey: ['suggestions'], queryFn: () => api.get<{ items: UserSummary[] }>('/users/suggestions') });
-  const [closed, setClosed] = useState<string[]>([]);
-  const items = (q.data?.items ?? []).filter((u) => !closed.includes(u.id));
-  if (!items.length) return null;
-  return (
-    <section className="feed-suggest" aria-label={title}>
-      <div className="pk-group-title">
-        <span>{title}</span>
-        <Link to="/contacts/suggestions">Все</Link>
-      </div>
-      <div className="feed-suggest__row">
-        {items.slice(0, 12).map((u) => (
-          <div key={u.id} className="suggest-card">
-            <button type="button" className="pk-icon suggest-card__x" aria-label="Скрыть" onClick={() => setClosed((c) => [...c, u.id])}>
-              <X size={16} />
-            </button>
-            <Link to={`/u/${u.username}`} className="suggest-card__link">
-              <Avatar src={u.avatarUrl} name={u.displayName} id={u.id} size={76} />
-              <span className="suggest-card__name">{u.displayName}</span>
-              <span className="suggest-card__sub">@{u.username}</span>
-            </Link>
-            <FollowButton user={u} />
-          </div>
-        ))}
-      </div>
-    </section>
   );
 }
 
@@ -242,7 +196,7 @@ function ComposeEntry() {
           Опубликовать
         </button>
       </div>
-      {open && <ComposeSheet onClose={() => setOpen(false)} />}
+      {open && <ComposeHub onClose={() => setOpen(false)} />}
     </>
   );
 }
@@ -292,18 +246,7 @@ export function FeedPage({ mode }: { mode: keyof typeof MODES }) {
 
 export function ComposePage() {
   const navigate = useNavigate();
-  return (
-    <div className="pk-root">
-      <div className="scroll">
-        <div className="feed-col" style={{ paddingTop: 'var(--space-4)' }}>
-          <div className="feed-head">
-            <h1>Новая публикация</h1>
-          </div>
-          <PostComposer autoFocus onDone={(p) => navigate(`/post/${p.id}`)} />
-        </div>
-      </div>
-    </div>
-  );
+  return <ComposeHub onClose={() => navigate('/home', { replace: true })} />;
 }
 
 export function PostPage() {
@@ -413,30 +356,17 @@ export function TagPage() {
   );
 }
 
-export function SavedPostsPage({ kind }: { kind: 'bookmarks' | 'liked' }) {
-  const title = kind === 'bookmarks' ? 'Закладки' : 'Понравилось';
+export function SavedPostsPage({ kind }: { kind: 'bookmarks' | 'liked' | 'video' }) {
+  const bookmarks = kind !== 'liked';
+  const format = kind === 'video' ? 'video' : bookmarks ? 'short' : 'all';
   return (
     <div className="pk-root">
       <div className="scroll">
         <div className="feed-col">
-          <div className="feed-head">
-            <span className="feed-head__icon">{kind === 'bookmarks' ? <Bookmark size={22} /> : <Heart size={22} />}</span>
-            <div>
-              <h1>{title}</h1>
-              <p>{kind === 'bookmarks' ? 'Видны только вам' : 'Лайки видны только вам'}</p>
-            </div>
-          </div>
-          {kind === 'bookmarks' && <CollectionsStrip />}
           <PostList
             queryKey={['saved-posts', kind]}
-            path={kind === 'bookmarks' ? '/me/bookmarks?kind=all' : '/me/liked?kind=all'}
-            empty={
-              <EmptyState
-                icon={kind === 'bookmarks' ? <Bookmark size={26} /> : <Heart size={26} />}
-                title="Здесь пока пусто"
-                text={kind === 'bookmarks' ? 'Нажмите на закладку под публикацией, чтобы сохранить её' : 'Публикации, которые вам понравились, появятся здесь'}
-              />
-            }
+            path={`/me/${bookmarks ? 'bookmarks' : 'liked'}?kind=${format}`}
+            empty={<span />}
           />
         </div>
       </div>

@@ -1198,4 +1198,77 @@ ALTER TABLE chats ADD COLUMN owner_left_at INTEGER;
 ALTER TABLE chats ADD COLUMN owner_heir_id TEXT;
 `,
   },
+  {
+    version: '025_sunnet_chat_and_badges',
+    sql: `
+ALTER TABLE users ADD COLUMN first_tester INTEGER NOT NULL DEFAULT 0;
+UPDATE users SET first_tester = 1 WHERE username = 'username' AND deleted_at IS NULL;
+UPDATE chats SET is_public = 0 WHERE type = 'group' AND space_id IS NULL;
+ALTER TABLE chats ADD COLUMN delete_after INTEGER;
+CREATE INDEX chats_delete_after ON chats(delete_after) WHERE delete_after IS NOT NULL AND deleted_at IS NULL;
+`,
+  },
+  {
+    version: '026_passkeys_and_flow_binding',
+    sql: `
+ALTER TABLE auth_flows ADD COLUMN device_id TEXT;
+CREATE TABLE passkeys (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  label TEXT NOT NULL,
+  public_key BLOB NOT NULL,
+  counter INTEGER NOT NULL,
+  transports TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  last_used_at INTEGER
+);
+CREATE INDEX passkeys_user ON passkeys(user_id, created_at);
+CREATE TABLE passkey_challenges (
+  id TEXT PRIMARY KEY,
+  challenge TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK(kind IN ('register', 'authenticate')),
+  device_id TEXT NOT NULL,
+  user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+  expires_at INTEGER NOT NULL
+);
+CREATE INDEX passkey_challenges_expiry ON passkey_challenges(expires_at);
+`,
+  },
+  {
+    version: '027_release_overviews',
+    sql: `
+CREATE TABLE release_overviews (
+  release TEXT PRIMARY KEY,
+  post_id TEXT NOT NULL UNIQUE REFERENCES posts(id),
+  created_at INTEGER NOT NULL
+);
+`,
+  },
+  {
+    version: '028_write_budgets',
+    sql: `
+CREATE TABLE write_budgets (
+  id TEXT PRIMARY KEY,
+  times TEXT NOT NULL,
+  strikes INTEGER NOT NULL,
+  blocked_until INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+CREATE INDEX write_budgets_expiry ON write_budgets(expires_at);
+`,
+  },
+  {
+    version: '029_story_drafts',
+    sql: `
+CREATE TABLE story_drafts (
+  id TEXT PRIMARY KEY,
+  author_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  items TEXT NOT NULL,
+  audience TEXT NOT NULL CHECK(audience IN ('all', 'close')),
+  allow_replies INTEGER NOT NULL DEFAULT 1,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX story_drafts_author ON story_drafts(author_id, updated_at DESC);
+`,
+  },
 ];

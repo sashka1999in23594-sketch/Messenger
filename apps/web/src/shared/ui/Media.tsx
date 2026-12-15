@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronLeft, ChevronRight, FileText, Play, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, CloudDownload, FileText, Play, X } from 'lucide-react';
 import type { MediaItem } from '@omni/shared';
 import { cn, duration, fileSize } from '../lib/format';
 import { IconButton } from './Button';
 
-export function MediaGrid({ media, className, onOpen }: { media: MediaItem[]; className?: string; onOpen?: (index: number) => void }) {
+export function MediaGrid({ media, className, onOpen, onSaveFile }: { media: MediaItem[]; className?: string; onOpen?: (index: number) => void; onSaveFile?: (file: MediaItem) => void }) {
   const [open, setOpen] = useState<number | null>(null);
   if (!media.length) return null;
   const files = media.filter((m) => m.kind === 'file' || m.kind === 'audio');
@@ -47,6 +47,14 @@ export function MediaGrid({ media, className, onOpen }: { media: MediaItem[]; cl
       {files.map((f) =>
         f.kind === 'audio' ? (
           <audio key={f.id} controls src={f.url} style={{ width: '100%', marginTop: 6 }} preload="none" />
+        ) : onSaveFile ? (
+          <button key={f.id} type="button" className="list-item card chat-file-save" aria-label={`Сохранить ${f.name ?? 'файл'} в облако`} onClick={(event) => { event.stopPropagation(); onSaveFile(f); }}>
+            <span className="list-item__icon"><CloudDownload size={18} /></span>
+            <span className="list-item__body">
+              <span className="list-item__title ellipsis">{f.name ?? 'Файл'}</span>
+              <span className="list-item__sub">{fileSize(f.size)}</span>
+            </span>
+          </button>
         ) : (
           <a key={f.id} className="list-item card" href={f.url} download style={{ marginTop: 6 }} onClick={(e) => e.stopPropagation()}>
             <span className="list-item__icon">

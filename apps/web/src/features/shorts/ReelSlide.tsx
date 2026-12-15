@@ -5,12 +5,13 @@
  */
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type PointerEvent as RPointerEvent } from 'react';
 import { Link } from 'react-router';
-import { AlertTriangle, Music2, Play, RotateCw, Volume2, VolumeX } from 'lucide-react';
+import { AlertTriangle, Music2, Play, Repeat2, RotateCw, Volume2, VolumeX } from 'lucide-react';
 import type { Post } from '@omni/shared';
 import { api } from '../../shared/api/client';
+import { useMe } from '../../shared/stores/session';
 import { usePrefs } from '../../shared/stores/prefs';
 import { cn, timeAgo } from '../../shared/lib/format';
-import { RichText, Verified } from '../../shared/ui';
+import { IdentityMarks, RichText } from '../../shared/ui';
 import { usePostActions } from '../posts/actions';
 import { ActionRail, type LikeFx } from './ActionRail';
 import { HeartBurst, type Burst } from './Effects';
@@ -50,7 +51,9 @@ export const ReelSlide = memo(function ReelSlide({ post, index, status, pool, vi
   const autoplay = usePrefs((s) => s.autoplayVideo);
   const dataSaver = usePrefs((s) => s.dataSaver);
   const sound = useSound();
-  const { like } = usePostActions(post);
+  const { like, repost } = usePostActions(post);
+  const me = useMe();
+  const [finished, setFinished] = useState(false);
 
   const stage = useRef<HTMLDivElement>(null);
   const slot = useRef<HTMLDivElement>(null);
@@ -90,6 +93,19 @@ export const ReelSlide = memo(function ReelSlide({ post, index, status, pool, vi
       if (v.parentElement === host) v.remove();
     };
   }, [status === 'far', m?.url, index, pool]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    setFinished(false);
+    if (!video || !active) return;
+    const complete = () => {
+      setFinished(true);
+      setUserPaused(true);
+      void api.post(`/posts/${post.id}/view`, { progressSec: Math.floor(video.duration) }).catch(() => undefined);
+    };
+    video.loop = false;
+    video.addEventListener('ended', complete);
+    return () => video.removeEventListener('ended', complete);
+  }, [video, active, post.id]);
 
   // Следующий ролик буферизуется заранее (кроме режима экономии трафика)
   useEffect(() => {
@@ -353,20 +369,18 @@ export const ReelSlide = memo(function ReelSlide({ post, index, status, pool, vi
             <HeartBurst key={b.id} burst={b} />
           ))}
 
-          {active && (
-            <div className="rl-sound-ctl">
+          <Info post={post} active={active}
+            soundControl={active && (
               <button type="button" className="rl-glass-btn" onClick={toggleSound} aria-label={sound.effective ? 'Включить звук' : 'Выключить звук'} aria-pressed={!sound.effective}>
-                {sound.effective ? <VolumeX size={19} /> : <Volume2 size={19} />}
+                {sound.effective ? <VolumeX size={18} /> : <Volume2 size={18} />}
               </button>
-              {sound.forced && !sound.muted && (
-                <button type="button" className="rl-pill rl-pill--unmute" onClick={toggleSound}>
-                  Включить звук
-                </button>
-              )}
-            </div>
-          )}
-
-          <Info post={post} active={active} />
+            )}
+            repostControl={active && finished && post.author.id !== me.id && post.visibility === 'public' && !post.viewer.reposted && (
+              <button type="button" className="rl-pill rl-repost-cta" disabled={repost.isPending} onClick={() => repost.mutate({ on: true, followers: true })}>
+                <Repeat2 size={16} /> Репост подписчикам
+              </button>
+            )}
+          />
           <Progress video={video} active={active} paused={!playing} onScrub={setScrubbing} />
         </div>
 
@@ -386,7 +400,7 @@ export const ReelSlide = memo(function ReelSlide({ post, index, status, pool, vi
 
 // ─── Подпись: автор, текст с «ещё», звук бегущей строкой ────────────────────
 
-function Info({ post, active }: { post: Post; active: boolean }) {
+function Info({ post, active, soundControl, repostControl }: { post: Post; active: boolean; soundControl?: React.ReactNode; repostControl?: React.ReactNode }) {
   const [expanded, setExpanded] = useState(false);
   const [truncated, setTruncated] = useState(false);
   const text = useRef<HTMLDivElement>(null);
@@ -408,11 +422,15 @@ function Info({ post, active }: { post: Post; active: boolean }) {
   const sound = `Оригинальный звук — ${post.author.displayName}`;
   return (
     <div className={cn('rl-info', expanded && 'is-expanded')}>
+      {repostControl}
+      {post.repostedBy && <Link to={`/u/${post.repostedBy.username}`} className="rl-info__repost"><Repeat2 size={14} /> @{post.repostedBy.username} поделился</Link>}
+      {post.title && <strong className="rl-info__title">{post.title}</strong>}
       <div className="rl-info__author">
         <Link to={`/u/${post.author.username}`} className="rl-info__name">
           {post.author.displayName}
         </Link>
-        {post.author.verified && <Verified size={15} />}
+        <IdentityMarks user={post.author} size={15} />
+        {soundControl}
         <span className="rl-info__meta">· {timeAgo(post.createdAt)}</span>
       </div>
       {post.text && (

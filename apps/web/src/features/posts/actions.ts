@@ -151,10 +151,17 @@ export function usePostActions(post: Post) {
   const watchLater = useToggle(post, 'watchLater', 'watch-later');
 
   const repost = useMutation({
-    mutationFn: (on: boolean) => (on ? api.post(`/posts/${post.id}/repost`) : api.del(`/posts/${post.id}/repost`)),
-    onMutate: (on) =>
-      patchPostEverywhere(post.id, (p) => ({ ...p, viewer: { ...p.viewer, reposted: on }, stats: { ...p.stats, reposts: Math.max(0, p.stats.reposts + (on ? 1 : -1)) } })),
-    onSuccess: (_d, on) => {
+    mutationFn: (input: boolean | { on: boolean; followers: boolean }) => {
+      const on = typeof input === 'boolean' ? input : input.on;
+      return on ? api.post(`/posts/${post.id}/repost`, { followers: typeof input !== 'boolean' && input.followers }) : api.del(`/posts/${post.id}/repost`);
+    },
+    onSuccess: (_data, input) => {
+      const on = typeof input === 'boolean' ? input : input.on;
+      patchPostEverywhere(post.id, (current) => ({
+        ...current,
+        viewer: { ...current.viewer, reposted: on },
+        stats: { ...current.stats, reposts: Math.max(0, current.stats.reposts + (on ? 1 : -1)) },
+      }));
       toast(on ? 'Репост опубликован' : 'Репост удалён');
       void queryClient.invalidateQueries({ queryKey: ['feed'] });
     },
@@ -165,6 +172,7 @@ export function usePostActions(post: Post) {
     mutationFn: () => api.del(`/posts/${post.id}`),
     onSuccess: () => {
       removePostEverywhere(post.id);
+      void queryClient.invalidateQueries({ queryKey: ['reels-overview'] });
       toast('Публикация удалена');
     },
     onError: (e) => toast({ text: errorMessage(e), kind: 'error' }),

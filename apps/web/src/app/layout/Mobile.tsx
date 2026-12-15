@@ -113,13 +113,12 @@ function ChatsBar({ section }: { section: string }) {
 
 /** Видео: «Назад», Главная, Подписки, Загрузить, Библиотека — как в YouTube. */
 function VideoBar({ pathname }: { pathname: string }) {
-  const lib = ['/video/history', '/video/watch-later', '/video/liked', '/video/playlists'].some((p) => pathname.startsWith(p));
+  const lib = ['/video/history', '/video/saved', '/video/watch-later', '/video/liked', '/video/playlists'].some((p) => pathname.startsWith(p));
   return (
     <nav className="bottom-tabs bottom-tabs--sub" aria-label="Видео">
       <BackTab />
       <SubTab to="/video" label="Главная" icon={SquarePlay} active={pathname === '/video' || pathname.startsWith('/watch') || pathname.startsWith('/live') || pathname.startsWith('/premieres')} />
       <SubTab to="/video/subscriptions" label="Подписки" icon={UserCheck} active={pathname.startsWith('/video/subscriptions')} />
-      <SubTab to="/video/upload" label="Загрузить" icon={CirclePlus} active={pathname.startsWith('/video/upload') || pathname.startsWith('/video/studio')} />
       <SubTab to="/video/history" label="Библиотека" icon={ListVideo} active={lib} />
     </nav>
   );
@@ -149,6 +148,7 @@ export function BottomTabs() {
       {mobileTabs.map((id) => (
         <Tab key={id} id={id} />
       ))}
+      <SubTab to="/feed/compose" label="Выложить" icon={CirclePlus} active={pathname === '/feed/compose'} />
       <button
         type="button"
         className={cn('bottom-tabs__item', (inMore || drawerOpen) && 'bottom-tabs__item--active')}

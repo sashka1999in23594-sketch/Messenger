@@ -33,6 +33,8 @@ export async function postsRoutes(app: FastifyInstance): Promise<void> {
     });
   }
 
+  app.get('/reels/overview', async (req) => ({ post: posts.releaseOverview(requireAuth(req).userId) }));
+
   // ─── Публикации ───────────────────────────────────────────────────────────
   app.post('/posts', { config: createLimit }, async (req, reply) => {
     const post = posts.create(requireAuth(req).userId, parse(createPostSchema, req.body));
@@ -66,9 +68,13 @@ export async function postsRoutes(app: FastifyInstance): Promise<void> {
     posts.watchLater(requireAuth(req).userId, req.params.id, false);
     return { ok: true };
   });
-  app.post<P>('/posts/:id/repost', { config: createLimit }, async (req) =>
-    posts.create(requireAuth(req).userId, { kind: 'note', text: '', mediaIds: [], visibility: 'public', commentsDisabled: false, repostOfId: req.params.id }),
-  );
+  app.post<P>('/posts/:id/repost', { config: createLimit }, async (req) => {
+    const { followers } = parse(z.object({ followers: z.boolean().default(false) }), req.body ?? {});
+    return posts.create(requireAuth(req).userId, {
+      kind: 'note', text: '', mediaIds: [], visibility: followers ? 'followers' : 'public',
+      commentsDisabled: false, repostOfId: req.params.id,
+    });
+  });
   app.delete<P>('/posts/:id/repost', async (req) => {
     posts.undoRepost(requireAuth(req).userId, req.params.id);
     return { ok: true };

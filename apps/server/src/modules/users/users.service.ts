@@ -132,7 +132,8 @@ export class UsersService {
       links: isBlockedBy ? [] : linksOf(u),
       pinnedPostId: isBlockedBy ? null : u.pinned_post_id,
       phone: u.phone && (viewerId === u.id || (!isBlockedBy && this.policy.audienceAllows(privacyOf(u).showPhone, u.id, viewerId))) ? u.phone : null,
-      mutualFollowers: viewerId === u.id ? { count: 0, sample: [] } : this.mutualFollowers(viewerId, u.id),
+      mutualFollowers: viewerId === u.id || !this.policy.canViewContent(viewerId, u) || !this.policy.audienceAllows(privacyOf(u).showFollowers, u.id, viewerId)
+        ? { count: 0, sample: [] } : this.mutualFollowers(viewerId, u.id),
       subscribed: !!this.db.get('SELECT 1 FROM post_subscriptions WHERE user_id = :v AND author_id = :u', { v: viewerId, u: u.id }),
       closeFriend: !!this.db.get('SELECT 1 FROM close_friends WHERE owner_id = :v AND friend_id = :u', { v: viewerId, u: u.id }),
       storyRing: this.storyRing(viewerId, u),
@@ -386,7 +387,7 @@ export class UsersService {
 
   followList(viewerId: string, targetId: string, which: 'followers' | 'following', cursor?: string, limit = 50): Paginated<UserSummary> {
     const target = this.requireUser(targetId);
-    if (!this.policy.canViewContent(viewerId, target)) return { items: [], nextCursor: null };
+    if (!this.policy.canViewContent(viewerId, target) || !this.policy.audienceAllows(privacyOf(target).showFollowers, target.id, viewerId)) return { items: [], nextCursor: null };
     const offset = offsetCursor.decode(cursor);
     const sql =
       which === 'followers'
@@ -403,13 +404,38 @@ export class UsersService {
   suggestions(viewerId: string, limit = 10): UserSummary[] {
     const ids = this.db
       .all<{ id: string }>(
-        `SELECT u.id FROM users u
-         WHERE u.id != :v AND u.deleted_at IS NULL AND u.searchable = 1
+        `WITH contacts AS (
+           SELECT f.followee_id AS id
+           FROM follows f JOIN users u ON u.id = f.followee_id
+           WHERE f.follower_id = :v AND f.status = 'accepted' AND u.is_private = 0 AND u.deleted_at IS NULL
+         ), candidates AS (
+           SELECT f.follower_id AS id, 100 AS score
+           FROM follows f WHERE f.followee_id = :v AND f.status = 'pending'
+           UNION ALL
+           SELECT f.followee_id, 10
+           FROM follows f JOIN contacts other ON other.id = f.follower_id
+           WHERE f.status = 'accepted'
+           UNION ALL
+           SELECT candidate.user_id, 2
+           FROM chat_members mine JOIN chats c ON c.id = mine.chat_id
+           JOIN chat_members candidate ON candidate.chat_id = c.id AND candidate.hidden = 0
+           WHERE mine.user_id = :v AND mine.hidden = 0 AND c.type = 'group' AND c.deleted_at IS NULL
+             AND c.space_id IS NULL
+             AND EXISTS (SELECT 1 FROM chat_members friend JOIN contacts ON contacts.id = friend.user_id WHERE friend.chat_id = c.id AND friend.hidden = 0)
+             AND EXISTS (
+               SELECT 1 FROM messages m WHERE m.chat_id = c.id AND m.sender_id = candidate.user_id
+                 AND m.deleted_at IS NULL AND m.kind NOT IN ('system', 'encrypted') AND m.created_at >= :cutoff
+                 AND (m.expires_at IS NULL OR m.expires_at > :now)
+                 AND NOT EXISTS (SELECT 1 FROM message_hidden h WHERE h.message_id = m.id AND h.user_id = :v)
+             )
+         )
+         SELECT u.id FROM candidates c JOIN users u ON u.id = c.id
+         WHERE u.id != :v AND u.deleted_at IS NULL AND u.searchable = 1 AND u.is_system = 0
            AND NOT EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = :v AND f.followee_id = u.id)
            AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.blocker_id = :v AND b.blocked_id = u.id) OR (b.blocker_id = u.id AND b.blocked_id = :v))
-         ORDER BY u.created_at DESC
+         GROUP BY u.id ORDER BY sum(c.score) DESC, u.created_at DESC, u.id
          LIMIT :limit`,
-        { v: viewerId, limit },
+        { v: viewerId, limit, now: Date.now(), cutoff: Date.now() - 30 * 86400_000 },
       )
       .map((r) => r.id);
     const map = this.repo.summaries(ids);

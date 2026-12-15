@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { BadgeCheck, Crown, ShieldCheck } from 'lucide-react';
-import { SYSTEM_USER_ID } from '@omni/shared';
+import { BadgeCheck, Flag, ShieldCheck } from 'lucide-react';
+import { SYSTEM_USER_ID, type UserSummary } from '@omni/shared';
 import { cn, hueFor, initials } from '../lib/format';
 import { Logo } from './Brand';
 
@@ -49,9 +49,22 @@ export function AdminMark({ size = 16 }: { size?: number }) {
 
 /** Значок владельца площадки: корона — отдельно от админского щита. */
 export function OwnerMark({ size = 16 }: { size?: number }) {
-  return <Crown className="owner-mark" size={size} aria-label="Владелец Sunnet" />;
+  return <BadgeCheck className="verified" size={size} aria-label="Владелец Sunnet" />;
 }
 
 export function Verified({ size = 16 }: { size?: number }) {
   return <BadgeCheck className="verified" size={size} aria-label="Подтверждённый аккаунт" />;
+}
+
+export function IdentityMarks({ user, size = 16 }: { user: UserSummary; size?: number }) {
+  return (
+    <>
+      {user.owner ? <OwnerMark size={size} /> : user.verified ? <Verified size={size} /> : user.admin ? <AdminMark size={size} /> : null}
+      {user.firstTester && (
+        <span className="first-tester-mark" title="Первый тестер Sunnet" aria-label="Первый тестер Sunnet" role="img" style={{ width: size, height: size }}>
+          <Flag size={size * 0.75} />
+        </span>
+      )}
+    </>
+  );
 }

@@ -9,7 +9,7 @@ export type Theme = 'system' | 'light' | 'dark';
 export type Palette = 'aurora' | 'sunset' | 'ocean' | 'forest' | 'sakura' | 'midnight' | 'graphite';
 export type Accent = 'auto' | 'violet' | 'blue' | 'cyan' | 'green' | 'yellow' | 'orange' | 'red' | 'pink' | 'purple';
 export type AuroraMode = 'animated' | 'static' | 'off';
-export type Wallpaper = 'aurora' | 'plain' | 'mesh' | 'sunset' | 'ocean' | 'forest' | 'night' | 'candy' | 'grid' | 'waves';
+export type Wallpaper = 'doodles' | 'aurora' | 'plain' | 'mesh' | 'sunset' | 'ocean' | 'forest' | 'night' | 'candy' | 'grid' | 'waves';
 export type FontFamily = 'inter' | 'system' | 'rounded' | 'serif' | 'mono';
 export type Corners = 'sharp' | 'normal' | 'round';
 /** Погода на рабочем столе: выключено, снег, дождь, вьюга, солнечно */
@@ -108,7 +108,7 @@ export const usePrefs = create<PrefsState>()(
       reduceMotion: false,
       enterToSend: true,
       weather: 'off',
-      wallpaper: 'aurora',
+      wallpaper: 'doodles',
       chatWallpapers: {},
       messageScale: 100,
       jumboEmoji: true,

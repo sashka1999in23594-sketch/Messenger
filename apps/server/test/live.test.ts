@@ -13,31 +13,10 @@ afterAll(async () => {
 const WEBM = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(64, 1)]);
 
 describe('прямые эфиры', () => {
-  it('эфир: старт, зрители, чат, завершение; заблокированный не видит', async () => {
+  it('бывшие маршруты эфирной трансляции закрыты', async () => {
     const host = await registerUser(app);
-    const fan = await registerUser(app);
-    const hater = await registerUser(app);
-    await host.client.post(`/users/${hater.user.id}/block`);
-    const s = await host.client.post('/live', { title: 'Собираем Sunnet', description: 'Отвечаю на вопросы' });
-    expect(s.status).toBe(201);
-    expect(s.body.status).toBe('live');
-    expect((await fan.client.get('/live')).body.live.map((x: { id: string }) => x.id)).toContain(s.body.id);
-    expect((await hater.client.get('/live')).body.live.map((x: { id: string }) => x.id)).not.toContain(s.body.id);
-    expect((await hater.client.post(`/live/${s.body.id}/join`)).status).toBe(404);
-
-    const j = await fan.client.post(`/live/${s.body.id}/join`);
-    expect(j.status).toBe(200);
-    expect(j.body.peer).toMatch(/^[\w-]{8,}$/);
-    expect(j.body.stream.viewers).toBe(1);
-    const msg = await fan.client.post(`/live/${s.body.id}/chat`, { text: 'Привет из чата!' });
-    expect(msg.status).toBe(201);
-    expect((await host.client.get(`/live/${s.body.id}`)).body.chat.at(-1).text).toBe('Привет из чата!');
-    // Завершить может только ведущий
-    expect((await fan.client.post(`/live/${s.body.id}/end`)).status).toBe(403);
-    const ended = await host.client.post(`/live/${s.body.id}/end`);
-    expect(ended.body).toMatchObject({ status: 'ended', peakViewers: 1, totalViewers: 1 });
-    expect((await fan.client.post(`/live/${s.body.id}/chat`, { text: 'ещё тут?' })).status).toBe(400);
-    expect((await fan.client.post(`/live/${s.body.id}/join`)).status).toBe(400);
+    expect((await host.client.get('/live')).status).toBe(404);
+    expect((await host.client.post('/live', { title: 'Эфир' })).status).toBe(404);
   });
 });
 

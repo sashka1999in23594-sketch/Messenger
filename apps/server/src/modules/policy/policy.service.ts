@@ -87,13 +87,14 @@ export class Policy {
 
   canViewPost(
     viewerId: string,
-    post: { author_id: string; visibility: string; community_id: string | null; deleted_at: number | null },
+    post: { author_id: string; visibility: string; community_id: string | null; deleted_at: number | null; repost_of_id?: string | null },
     author: UserRow,
   ): boolean {
     if (post.deleted_at) return false;
     if (post.author_id === viewerId) return true;
     if (this.blockedEitherWay(viewerId, post.author_id)) return false;
     if (post.visibility === 'private') return false;
+    if (post.repost_of_id && !this.audienceAllows(privacyOf(author).showReposts, author.id, viewerId)) return false;
     if (post.community_id && !this.canViewCommunity(viewerId, post.community_id)) return false;
     if (post.visibility === 'followers' || bool(author.is_private)) return this.follows(viewerId, post.author_id);
     return true;
@@ -195,6 +196,12 @@ export class Policy {
               OR EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = :viewer AND f.followee_id = p.author_id AND f.status = 'accepted')
         ))
       )
+      AND (p.repost_of_id IS NULL OR p.author_id = :viewer
+        OR coalesce(json_extract(u.privacy, '$.showReposts'), 'everyone') = 'everyone'
+        OR (json_extract(u.privacy, '$.showReposts') = 'following' AND EXISTS (
+          SELECT 1 FROM follows reverse_follow WHERE reverse_follow.follower_id = p.author_id
+            AND reverse_follow.followee_id = :viewer AND reverse_follow.status = 'accepted'
+        )))
       AND (p.community_id IS NULL OR c.visibility = 'public'
            OR EXISTS (SELECT 1 FROM community_members cm WHERE cm.community_id = p.community_id AND cm.user_id = :viewer))`;
   }

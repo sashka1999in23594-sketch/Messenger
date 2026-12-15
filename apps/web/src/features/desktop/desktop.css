@@ -1247,3 +1247,11 @@ body:has(.desk:not(.desk--wp-aurora)) .aurora {
     opacity: 0;
   }
 }
+
+.dock-terminal {
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #285d9e, #123354);
+  color: #f3f8ff;
+}

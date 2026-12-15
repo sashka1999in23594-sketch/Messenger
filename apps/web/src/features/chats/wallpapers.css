@@ -187,3 +187,18 @@
   color: var(--bubble-out-text);
   border: 0;
 }
+
+.chat-wallpaper[data-wp='doodles'] {
+  background: color-mix(in oklab, var(--panel) 95%, #6badee);
+}
+
+.chat-wallpaper[data-wp='doodles']::after {
+  background: url('/illustrations/chat-doodles.webp') repeat;
+  background-size: 430px 430px;
+  mask-image: none;
+  opacity: .24;
+}
+
+:root[data-theme='dark'] .chat-wallpaper[data-wp='doodles']::after {
+  opacity: .32;
+}

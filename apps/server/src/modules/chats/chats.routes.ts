@@ -28,7 +28,7 @@ import { parse } from '../../lib/errors.js';
 import { requireAuth } from '../../http/request.js';
 import type { ChatFolder } from './chats.service.js';
 
-const BUILTIN_FOLDERS = ['all', 'direct', 'groups', 'channels', 'secret', 'archived', 'unread'] as const;
+const BUILTIN_FOLDERS = ['all', 'direct', 'groups', 'channels', 'channel-mine', 'channel-unread', 'channel-archived', 'secret', 'archived', 'unread'] as const;
 const listQuery = pagination.extend({
   /** Встроенная папка или id своей папки */
   folder: z.union([z.enum(BUILTIN_FOLDERS), z.string().regex(/^[0-9A-Za-z]{26}$/)]).default('all'),
@@ -117,6 +117,7 @@ export async function chatsRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true };
   });
   app.patch<P>('/chats/:id/prefs', async (req) => chats.setPrefs(requireAuth(req).userId, req.params.id, parse(chatPrefsSchema, req.body)));
+  app.post<P>('/chats/:id/cancel-deletion', async (req) => chats.cancelChannelDeletion(requireAuth(req).userId, req.params.id));
   app.post<P>('/chats/:id/leave', async (req) => {
     chats.leave(requireAuth(req).userId, req.params.id);
     return { ok: true };

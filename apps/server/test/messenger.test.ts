@@ -435,27 +435,28 @@ describe('каналы', () => {
 
     // Комментарии выключает администратор; закрытый канал не виден в поиске
     expect((await troll.client.patch(`/chats/${id}`, { commentsEnabled: false })).status).toBe(403);
-    expect((await owner.client.patch(`/chats/${id}`, { commentsEnabled: false, isPublic: false })).body).toMatchObject({ commentsEnabled: false, isPublic: false });
+    expect((await owner.client.patch(`/chats/${id}`, { isPublic: false })).status).toBe(400);
+    expect((await owner.client.patch(`/chats/${id}`, { commentsEnabled: false })).body).toMatchObject({ commentsEnabled: false, isPublic: true });
     expect((await troll.client.post(`/chats/${id}/messages/${post.body.id}/comments`, { clientId: cid(), text: 'ещё' })).status).toBe(403);
-    expect((await troll.client.get('/chats/discover')).body.items.map((c: { id: string }) => c.id)).not.toContain(id);
+    const { body: channel } = await owner.client.get(`/chats/${id}`);
+    expect((await troll.client.get(`/chats/discover?q=@${channel.handle}`)).body.items[0]?.id).toBe(id);
   });
 
-  it('открытые и закрытые группы', async () => {
+  it('группы создаются закрытыми независимо от старого поля isPublic', async () => {
     const a = await registerUser(app);
     const b = await registerUser(app);
     const open = await a.client.post('/chats/group', { title: 'Открытая', isPublic: true });
     const closed = await a.client.post('/chats/group', { title: 'Закрытая' });
-    expect(open.body.isPublic).toBe(true);
-    expect((await b.client.post(`/chats/${open.body.id}/join`)).status).toBe(200);
+    expect(open.body.isPublic).toBe(false);
+    expect((await b.client.post(`/chats/${open.body.id}/join`)).status).toBe(403);
     expect((await b.client.post(`/chats/${closed.body.id}/join`)).status).toBe(403);
   });
 
   it('владелец вышел: 7 дней на возвращение, затем права уходят наследнику', async () => {
     const owner = await registerUser(app);
     const heir = await registerUser(app);
-    const g = await owner.client.post('/chats/group', { title: 'Команда', isPublic: true });
+    const g = await owner.client.post('/chats/group', { title: 'Команда', memberIds: [heir.user.id] });
     const id = g.body.id as string;
-    await heir.client.post(`/chats/${id}/join`);
 
     // Владелец уходит — группа остаётся, наследник записан, но пока обычный участник
     await owner.client.post(`/chats/${id}/leave`);
@@ -480,6 +481,19 @@ describe('каналы', () => {
     // Поздний возврат уже невозможен
     expect((await owner.client.post(`/chats/${id}/reclaim`)).status).toBe(400);
   });
+  it('удаление канала можно отменить в течение семи дней', async () => {
+    const owner = await registerUser(app);
+    const { body: channel } = await owner.client.post('/chats/channel', { title: 'Новости' });
+    const path = `/chats/${channel.id}`;
+    expect((await owner.client.del(path)).status).toBe(200);
+    const waiting = await owner.client.get(path);
+    expect(Date.parse(waiting.body.deleteAfter) - Date.now()).toBeGreaterThan(6 * 86_400_000);
+    expect((await owner.client.post(`${path}/cancel-deletion`)).body.deleteAfter).toBeNull();
+    expect((await owner.client.del(path)).status).toBe(200);
+    expect(app.ctx.services.chats.sweepOwnership(Date.now() + 8 * 86_400_000)).toBeGreaterThan(0);
+    expect((await owner.client.get(path)).status).toBe(404);
+  });
+
 });
 
 describe('звонки: STUN и TURN', () => {

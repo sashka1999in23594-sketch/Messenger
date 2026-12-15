@@ -6,21 +6,43 @@ import { useSession } from '../shared/stores/session';
 import { toast } from '../shared/stores/ui';
 import { confirm } from '../shared/ui/Modal';
 import { sessionEvents, startRealtime, stopRealtime } from './realtime';
-import { startKeepAwake, stopKeepAwake } from './keep-awake';
 import { checkForAppUpdate } from '../shared/lib/appUpdate';
+
+const ROTATE_INTERVAL = 12 * 60 * 60_000;
+let rotation: number | undefined;
+
+function stopRotation() {
+  window.clearInterval(rotation);
+  rotation = undefined;
+}
+
+function startRotation() {
+  stopRotation();
+  rotation = window.setInterval(() => {
+    if (document.visibilityState !== 'visible') return;
+    const rotate = async () => {
+      const last = Number(localStorage.getItem('sunnet.session-rotated') ?? 0);
+      if (Date.now() - last < ROTATE_INTERVAL) return;
+      await api.post('/auth/session/rotate');
+      localStorage.setItem('sunnet.session-rotated', String(Date.now()));
+    };
+    if (navigator.locks) void navigator.locks.request('sunnet-session-rotation', rotate).catch(() => undefined);
+    else void rotate().catch(() => undefined);
+  }, 60_000);
+}
 
 /** Вызывается после успешного входа/регистрации и при старте с живым сеансом. */
 export function enterSession(me: Me): void {
   useSession.getState().setMe(me);
   startRealtime();
-  startKeepAwake();
+  startRotation();
   // Публикуем ключ шифрования устройства (для секретных чатов)
   void registerDevice();
 }
 
 export function leaveSession(): void {
   stopRealtime();
-  stopKeepAwake();
+  stopRotation();
   queryClient.clear();
   useSession.getState().setMe(null);
 }

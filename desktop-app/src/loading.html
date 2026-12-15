@@ -463,24 +463,6 @@
       let offline = !navigator.onLine;
       let shown = 0;
 
-      const HINTS = [
-        'Сервер Sunnet засыпает, когда им долго никто не пользуется, — первый запуск после перерыва занимает до минуты.',
-        'Подвигайте мышью — солнце следит за курсором.',
-        'Звонки до 50 человек — во вкладке «Звонки», кнопка «+».',
-        'Ctrl + колесо мыши на рабочем столе — отдалить или приблизить окна.',
-      ];
-      let hintIndex = mode === 'reconnect' ? 0 : Math.floor(Math.random() * HINTS.length);
-      function nextHint() {
-        hint.style.opacity = '0';
-        setTimeout(() => {
-          hint.textContent = HINTS[hintIndex % HINTS.length];
-          hintIndex++;
-          hint.style.opacity = '1';
-        }, 400);
-      }
-      nextHint();
-      setInterval(nextHint, 7000);
-
       function render() {
         const sec = (performance.now() - started) / 1000;
         // Плавная кривая: к 30 секундам ~85 %, дальше медленно подбирается к 96 %
@@ -492,11 +474,7 @@
         bar.setAttribute('aria-valuenow', String(p));
         if (done) statusEl.textContent = 'Готово — открываем';
         else if (offline) statusEl.textContent = 'Нет подключения к интернету — ждём сеть';
-        else if (mode === 'reconnect' && sec < 4) statusEl.textContent = 'Связь с сервером прервалась — переподключаемся';
-        else if (sec < 3) statusEl.textContent = 'Подключаемся к серверу';
-        else if (sec < 12) statusEl.textContent = 'Запускаем сервер';
-        else if (sec < 30) statusEl.textContent = 'Сервер просыпается после перерыва';
-        else statusEl.textContent = 'Ещё немного';
+        else statusEl.textContent = 'Подключение к Sunnet…';
         if (!done) setTimeout(render, 200);
       }
       render();

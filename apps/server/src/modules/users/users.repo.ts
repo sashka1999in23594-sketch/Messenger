@@ -25,6 +25,7 @@ export interface UserRow {
   totp_last_step: number | null;
   failed_logins: number;
   locked_until: number | null;
+  blocked_until: number | null;
   last_seen_at: number | null;
   created_at: number;
   updated_at: number;
@@ -47,11 +48,14 @@ export interface UserRow {
   birthday_greeted_year: number | null;
   /** Владелец площадки (первый зарегистрированный аккаунт). Номер владельца скрыт. */
   owner: number;
+  first_tester: number;
 }
 
 export const DEFAULT_PRIVACY: Omit<PrivacySettings, 'isPrivate' | 'showInSearch'> = {
   whoCanMessage: 'everyone',
   whoCanComment: 'everyone',
+  showFollowers: 'everyone',
+  showReposts: 'everyone',
   lastSeenVisibility: 'everyone',
   readReceipts: true,
   allowTagging: true,
@@ -112,7 +116,7 @@ export function emailPrefsOf(row: UserRow): EmailPrefs {
   return json(row.email_prefs, DEFAULT_EMAIL_PREFS);
 }
 
-const SUMMARY_COLS = 'id, username, display_name, avatar_media_id, verified, deleted_at, is_system, role';
+const SUMMARY_COLS = 'id, username, display_name, avatar_media_id, verified, deleted_at, is_system, role, owner, first_tester';
 
 /** Доступ к пользователям + пакетная загрузка карточек (без N+1 запросов). */
 export class UsersRepo {
@@ -153,7 +157,7 @@ export class UsersRepo {
   }
 
   toSummary(
-    row: Pick<UserRow, 'id' | 'username' | 'display_name' | 'avatar_media_id' | 'verified' | 'deleted_at'> & { is_system?: number; role?: UserRow['role']; owner?: number },
+    row: Pick<UserRow, 'id' | 'username' | 'display_name' | 'avatar_media_id' | 'verified' | 'deleted_at'> & { is_system?: number; role?: UserRow['role']; owner?: number; first_tester?: number },
   ): UserSummary {
     if (row.deleted_at) {
       return { id: row.id, username: 'deleted', displayName: 'Удалённый аккаунт', avatarUrl: null, verified: false };
@@ -166,9 +170,10 @@ export class UsersRepo {
       verified: bool(row.verified),
       ...(row.is_system ? { system: true } : {}),
       // Значок администратора рядом с именем (роль выдаёт владелец: /role.grant)
-      ...(row.role === 'admin' ? { admin: true } : {}),
+      ...(row.role === 'admin' || row.role === 'moderator' ? { admin: true } : {}),
       // Отдельный значок владельца площадки — помимо админского
       ...(row.owner ? { owner: true } : {}),
+      ...(row.first_tester ? { firstTester: true } : {}),
     };
   }
 

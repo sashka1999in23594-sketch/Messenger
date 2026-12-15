@@ -33,6 +33,7 @@ export function startJobs(app: FastifyInstance): () => void {
     timers.push(t);
   };
 
+  every(60_000, 'chat-ownership', () => services.chats.sweepOwnership());
   every(5_000, 'expire-messages', () => services.chats.sweepExpired());
   every(10_000, 'scheduled-messages', () => services.scheduled.sendDue((err) => app.log.warn({ err }, 'scheduled message failed')));
   every(30_000, 'scheduled-posts', () => services.drafts.publishDue((err) => app.log.warn({ err }, 'scheduled post failed')));

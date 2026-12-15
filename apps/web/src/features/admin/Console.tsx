@@ -2,15 +2,13 @@
  * Консоль владельца Sunnet на языке «Луч». Есть только у владельца платформы —
  * сервер отвечает 404 всем остальным. Каждый вызов команды пишется в журнал.
  * Внизу — редактор (Enter — выполнить, Shift+Enter — новая строка, Tab — дописать
- * команду, ↑/↓ — история). Учебник и справочник открываются по кнопкам сверху.
+ * команду, ↑/↓ — история). Справочник команд открывается в шапке.
  */
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Navigate } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { BookOpen, Check, ChevronRight, Eraser, Library, Play, Search, Sparkles, X } from 'lucide-react';
+import { Terminal, Check, ChevronRight, Eraser, Library, Play, Search, X } from 'lucide-react';
 import { api, errorMessage } from '../../shared/api/client';
-import { SunBurst } from '../../shared/ui/SunBurst';
-import { LESSONS } from './lessons';
 import './console.css';
 
 interface Out {
@@ -45,14 +43,6 @@ export function highlight(src: string): ReactNode[] {
   return out;
 }
 
-const done = (): string[] => {
-  try {
-    return JSON.parse(localStorage.getItem('sunnet-luch-lessons') ?? '[]') as string[];
-  } catch {
-    return [];
-  }
-};
-
 export function AdminConsole() {
   const cmds = useQuery({ queryKey: ['admin-commands'], queryFn: () => api.get<{ count: number; commands: Cmd[] }>('/admin/console/commands'), retry: false, staleTime: 300_000 });
   const [out, setOut] = useState<Out[]>([]);
@@ -66,8 +56,7 @@ export function AdminConsole() {
     }
   });
   const [hi, setHi] = useState(-1);
-  const [panel, setPanel] = useState<'none' | 'learn' | 'ref'>('none');
-  const [learned, setLearned] = useState<string[]>(done);
+  const [panel, setPanel] = useState<'none' | 'ref'>('none');
   const end = useRef<HTMLDivElement>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -118,7 +107,7 @@ export function AdminConsole() {
     setOut((l) => [...l, { kind: 'in', text: command }]);
     try {
       const r = await api.post<{ ok: boolean; out?: { kind: 'ok' | 'fail' | 'info'; text: string }[]; lines: string[] }>('/admin/console', { command });
-      setOut((l) => [...l, ...(r.out ?? r.lines.map((text) => ({ kind: r.ok ? ('ok' as const) : ('fail' as const), text })))]);
+      setOut((l) => [...l, { kind: r.ok ? 'ok' : 'fail', text: r.ok ? 'Команда выполнена' : 'Команда не выполнена' }, ...(r.out ?? r.lines.map((text) => ({ kind: r.ok ? ('ok' as const) : ('fail' as const), text })))]);
     } catch (e) {
       setOut((l) => [...l, { kind: 'fail', text: errorMessage(e) }]);
     } finally {
@@ -175,20 +164,6 @@ export function AdminConsole() {
     }
   };
 
-  const tryExample = (code: string, lessonId?: string) => {
-    setPanel('none');
-    void run(code);
-    if (lessonId && !learned.includes(lessonId)) {
-      const next = [...learned, lessonId];
-      setLearned(next);
-      try {
-        localStorage.setItem('sunnet-luch-lessons', JSON.stringify(next));
-      } catch {
-        /* хранилище недоступно */
-      }
-    }
-  };
-
   // Консоль только у владельца: остальным её как будто нет
   if (cmds.isError) return <Navigate to="/settings" replace />;
 
@@ -198,19 +173,13 @@ export function AdminConsole() {
       <div className="luch__aurora" aria-hidden />
       <header className="luch__head">
         <span className="luch__logo">
-          <SunBurst size={30} spin />
+          <Terminal size={25} />
         </span>
         <span className="luch__title">
-          <b>Луч</b>
+          <b>Консоль Sunnet</b>
           <span>консоль владельца · {cmds.data?.count ?? '…'} команд</span>
         </span>
         <span className="grow" />
-        <button type="button" className={`luch__chip${panel === 'learn' ? ' is-on' : ''}`} onClick={() => setPanel(panel === 'learn' ? 'none' : 'learn')}>
-          <BookOpen size={16} /> Учебник
-          <span className="luch__badge">
-            {learned.length}/{LESSONS.length}
-          </span>
-        </button>
         <button type="button" className={`luch__chip${panel === 'ref' ? ' is-on' : ''}`} onClick={() => setPanel(panel === 'ref' ? 'none' : 'ref')}>
           <Library size={16} /> Справочник
         </button>
@@ -220,18 +189,6 @@ export function AdminConsole() {
       </header>
 
       <div className="luch__log" role="log" aria-live="polite">
-        {out.length === 0 && (
-          <div className="luch__hello">
-            <Sparkles size={22} />
-            <b>Напишите команду или целый скрипт</b>
-            <span>
-              Например <code>{highlight('user.online()')}</code> или <code>{highlight('post.top("like_count", 5)')}</code>
-            </span>
-            <button type="button" className="luch__start" onClick={() => setPanel('learn')}>
-              <Play size={15} /> Пройти учебник за 5 минут
-            </button>
-          </div>
-        )}
         {out.map((l, i) => (
           <div key={i} className={`luch__line luch__line--${l.kind}`} style={{ animationDelay: `${Math.min(i % 30, 12) * 18}ms` }}>
             {l.kind === 'in' ? (
@@ -303,7 +260,6 @@ export function AdminConsole() {
         </button>
       </div>
 
-      {panel === 'learn' && <Lessons learned={learned} onTry={tryExample} onClose={() => setPanel('none')} />}
       {panel === 'ref' && (
         <Reference
           list={list}
@@ -315,50 +271,6 @@ export function AdminConsole() {
           onClose={() => setPanel('none')}
         />
       )}
-    </div>
-  );
-}
-
-function Lessons({ learned, onTry, onClose }: { learned: string[]; onTry: (code: string, id: string) => void; onClose: () => void }) {
-  const [open, setOpen] = useState(() => LESSONS.find((l) => !learned.includes(l.id))?.id ?? LESSONS[0]!.id);
-  const lesson = LESSONS.find((l) => l.id === open)!;
-  return (
-    <div className="luch-sheet" role="dialog" aria-label="Учебник языка Луч">
-      <div className="luch-sheet__head">
-        <BookOpen size={18} />
-        <b>Учебник «Луча»</b>
-        <span className="grow" />
-        <button type="button" className="luch__chip luch__chip--icon" onClick={onClose} aria-label="Закрыть">
-          <X size={16} />
-        </button>
-      </div>
-      <div className="luch-learn">
-        <nav className="luch-learn__nav">
-          {LESSONS.map((l, i) => (
-            <button key={l.id} type="button" className={l.id === open ? 'is-on' : ''} onClick={() => setOpen(l.id)}>
-              <span className={`luch-learn__num${learned.includes(l.id) ? ' is-done' : ''}`}>{learned.includes(l.id) ? <Check size={13} /> : i + 1}</span>
-              {l.title}
-            </button>
-          ))}
-        </nav>
-        <article className="luch-learn__body" key={lesson.id}>
-          <h3>{lesson.title}</h3>
-          {lesson.text.map((p, i) => (
-            <p key={i}>{p}</p>
-          ))}
-          {lesson.examples.map((ex, i) => (
-            <div key={i} className="luch-ex">
-              <pre>{highlight(ex.code)}</pre>
-              <div className="luch-ex__foot">
-                <span>{ex.note}</span>
-                <button type="button" className="luch__start" onClick={() => onTry(ex.code, lesson.id)}>
-                  <Play size={14} /> Выполнить
-                </button>
-              </div>
-            </div>
-          ))}
-        </article>
-      </div>
     </div>
   );
 }

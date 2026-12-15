@@ -17,3 +17,4 @@ export { EmailSettings } from './email';
 export { TwoFactorSettings } from './twofactor';
 export { BehaviorSettings, FontSettings, PowerSettings, QuietSettings, SoundsSettings, SpaceModeSettings } from './device';
 export { CallsSettings } from './calls';
+export { PasskeySettings } from './passkeys';

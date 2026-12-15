@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { BarChart3, BellOff, CalendarClock, Check, FileText, Image, Keyboard, Lock, Mic, Paperclip, Pencil, Plus, Reply, SendHorizontal, Smile, Trash2, Video, X } from 'lucide-react';
 import { LIMITS, type ChatMember, type ChatSummary, type MediaItem, type PollInput } from '@omni/shared';
@@ -115,7 +115,10 @@ function RoundRecorder({ chatId, onDone, onCancel }: { chatId: string; onDone: (
   );
 }
 
+export type ComposerHandle = { attach: (files: File[]) => void };
+
 export function Composer({
+  ref,
   chat,
   replyTo,
   editing,
@@ -128,6 +131,7 @@ export function Composer({
   onSchedule,
   secret,
 }: {
+  ref?: Ref<ComposerHandle>;
   chat: ChatSummary;
   replyTo: LocalMessage | null;
   editing: { msg: LocalMessage; text: string } | null;
@@ -299,6 +303,10 @@ export function Composer({
     if (!canSend || editing) return;
     sendMenu.openAt(x, y);
   };
+
+  useImperativeHandle(ref, () => ({
+    attach: (files) => { if (!secret && !editing) addFiles(files); },
+  }));
 
   const recording = voice.state !== 'idle';
 

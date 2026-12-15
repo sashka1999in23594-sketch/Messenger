@@ -9,6 +9,7 @@ import { Link } from 'react-router';
 import { ArrowLeft, ArrowRight, Bookmark, BookmarkCheck, CloudDownload, ExternalLink, EyeOff, History, Lock, MoreVertical, Plane, Plus, RotateCw, Search, Trash2, X } from 'lucide-react';
 import { api, errorMessage } from '../../shared/api/client';
 import { toast } from '../../shared/stores/ui';
+import { useUploads } from '../../shared/stores/uploads';
 import { createItem } from '../desktop/cloud';
 import { isDesktopApp, openWeb } from '../apps/openWeb';
 import { SunBurst } from '../../shared/ui/SunBurst';
@@ -63,7 +64,8 @@ export function BrowserPage() {
   const [bookmarks, setBookmarks] = useState<Visit[]>(() => read('sunnet-browser-bookmarks', []));
   const [history, setHistory] = useState<Visit[]>(() => read('sunnet-browser-history', []));
   const [panel, setPanel] = useState<'none' | 'history' | 'bookmarks' | 'downloads'>('none');
-  const [downloads, setDownloads] = useState<{ name: string; state: 'loading' | 'done' | 'error'; text?: string }[]>([]);
+  const uploads = useUploads((state) => state.jobs);
+  const [downloads, setDownloads] = useState<{ id: string; name: string; state: 'loading' | 'done' | 'error'; text?: string }[]>([]);
   const [queries, setQueries] = useState<string[]>(() => read('sunnet-browser-queries', []));
   const [menu, setMenu] = useState(false);
   const [sugOpen, setSugOpen] = useState(false);
@@ -146,16 +148,18 @@ export function BrowserPage() {
     write('sunnet-browser-bookmarks', next);
   };
   const download = async (url: string) => {
-    const name = decodeURIComponent(url.split('/').pop() || 'файл').slice(0, 80);
-    setDownloads((d) => [{ name, state: 'loading' }, ...d]);
+    const id = uid();
+    const name = new URL(url).pathname.split('/').pop() || 'файл';
+    setDownloads((d) => [{ id, name: name.slice(0, 80), state: 'loading' }, ...d]);
     setPanel('downloads');
     try {
       const r = await api.post<{ media: { id: string }; name: string }>('/browser/download', { url });
-      await createItem({ kind: 'file', name: r.name, mediaId: r.media.id });
-      setDownloads((d) => d.map((x, i) => (i === 0 ? { ...x, state: 'done', text: 'Проверено и сохранено на рабочий стол' } : x)));
+      const item = await createItem({ kind: 'file', name: r.name, mediaId: r.media.id });
+      if (!item) throw new Error('Не удалось сохранить файл на рабочий стол');
+      setDownloads((d) => d.map((x) => (x.id === id ? { ...x, state: 'done', text: 'Проверено и сохранено на рабочий стол' } : x)));
       toast({ text: `«${r.name}» — на рабочем столе`, kind: 'success' });
     } catch (e) {
-      setDownloads((d) => d.map((x, i) => (i === 0 ? { ...x, state: 'error', text: errorMessage(e) } : x)));
+      setDownloads((d) => d.map((x) => (x.id === id ? { ...x, state: 'error', text: errorMessage(e) } : x)));
     }
   };
 
@@ -305,8 +309,16 @@ export function BrowserPage() {
             </header>
             {panel === 'downloads' ? (
               <ul>
-                {downloads.map((d, i) => (
-                  <li key={i} className={`brw__dl brw__dl--${d.state}`}>
+                {uploads.map((upload) => (
+                  <li key={`upload-${upload.id}`} className="brw__dl">
+                    <b>{upload.name}</b>
+                    {upload.state === 'error' ? <span>Ошибка загрузки</span> : (
+                      <><progress max={1} value={upload.progress} aria-label="Загрузка в облако" /><span>{Math.round(upload.progress * 100)}%</span></>
+                    )}
+                  </li>
+                ))}
+                {downloads.map((d) => (
+                  <li key={d.id} className={`brw__dl brw__dl--${d.state}`}>
                     <b>{d.name}</b>
                     <span>{d.state === 'loading' ? 'Скачиваем и проверяем…' : d.text}</span>
                   </li>
@@ -381,20 +393,26 @@ function Home({ onSearch, priv }: { onSearch: (q: string) => void; priv: boolean
 }
 
 function Results({ q, onOpen, onDownload }: { q: string; onOpen: (u: string) => void; onDownload: (u: string) => void }) {
+  const [kind, setKind] = useState<'all' | 'images' | 'videos'>('all');
   const r = useQuery({
-    queryKey: ['browser-search', q],
+    queryKey: ['browser-search', q, kind],
     queryFn: () =>
       api.get<{ web: { title: string; url: string; snippet: string; source: string }[]; sunnet: { users: { username: string; displayName: string }[]; spaces: { id: string; name: string }[]; posts: { id: string; text: string; author: string }[] } }>(
-        `/browser/search?q=${encodeURIComponent(q)}`,
+        `/browser/search?q=${encodeURIComponent(q)}&kind=${kind}`,
       ),
   });
   return (
     <div className="brw-res">
+      <nav className="brw-res__filters" aria-label="Тип результата">
+        {([['all', 'Всё'], ['images', 'Картинки'], ['videos', 'Видео']] as const).map(([id, title]) => (
+          <button key={id} type="button" className="chip" aria-pressed={kind === id} onClick={() => setKind(id)}>{title}</button>
+        ))}
+      </nav>
       {r.isLoading && <p className="brw__muted">Ищем…</p>}
       {r.isError && <p className="brw__muted">{errorMessage(r.error)}</p>}
       {r.data && (
         <>
-          {(r.data.sunnet.users.length > 0 || r.data.sunnet.spaces.length > 0) && (
+          {kind === 'all' && (r.data.sunnet.users.length > 0 || r.data.sunnet.spaces.length > 0) && (
             <section className="brw-res__sunnet">
               <h3>В Sunnet</h3>
               {r.data.sunnet.users.map((u) => (
@@ -413,7 +431,7 @@ function Results({ q, onOpen, onDownload }: { q: string; onOpen: (u: string) => 
           {r.data.web.map((w, i) => (
             <article key={w.url} className="brw-hit" style={{ '--i': i } as React.CSSProperties}>
               <span className="brw-hit__url">
-                {w.source} · {decodeURIComponent(w.url).replace(/^https:\/\//, '')}
+                {w.source} · {w.url.replace(/^https:\/\//, '')}
               </span>
               <button type="button" className="brw-hit__title" onClick={() => onOpen(w.url)}>
                 {w.title}

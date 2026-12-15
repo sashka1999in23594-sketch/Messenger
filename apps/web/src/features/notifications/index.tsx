@@ -11,7 +11,7 @@ import { cn } from '../../shared/lib/format';
 import { Avatar, Button, EmptyState, ListSkeleton, LoadMore, Spinner, Verified } from '../../shared/ui';
 import { InviteCard } from '../spaces';
 import { useMyInvites } from '../spaces/api';
-import { ChipLinks, shortAgo } from '../misc/kit';
+import { shortAgo } from '../misc/kit';
 import './notifications.css';
 
 export const notificationText = (t: NotificationType) => TEXT[t];
@@ -184,16 +184,6 @@ function RequestsEntry({ count }: { count: number }) {
   );
 }
 
-const FILTERS = [
-  { to: '/notifications', label: 'Все' },
-  { to: '/notifications/mentions', label: 'Упоминания' },
-  { to: '/notifications/replies', label: 'Ответы' },
-  { to: '/notifications/likes', label: 'Отметки' },
-  { to: '/notifications/follows', label: 'Подписчики' },
-  { to: '/notifications/posts', label: 'Новое у авторов' },
-  { to: '/notifications/security', label: 'Безопасность' },
-];
-
 export function NotificationsPage() {
   const { filter = 'all' } = useParams();
   const navigate = useNavigate();
@@ -236,7 +226,6 @@ export function NotificationsPage() {
               <CheckCheck size={22} />
             </button>
           </header>
-          <ChipLinks tabs={[...FILTERS, { to: '/notifications/requests', label: 'Заявки', count: counters?.followRequests }]} className="nt-filters" />
           {filter === 'all' && <RequestsEntry count={counters?.followRequests ?? 0} />}
           {list.isLoading ? (
             <ListSkeleton rows={8} avatar={48} />

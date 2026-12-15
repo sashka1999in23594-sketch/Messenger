@@ -6,6 +6,7 @@
  * поднятыми руками и управлением для организатора, чат. Снизу — студия.
  * На телефоне — полноэкранный звонок, как во всех мессенджерах.
  */
+import { useRemoteAudio } from './RemoteAudio';
 import { toast } from '../../shared/stores/ui';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Crown, Hand, Image as ImageIcon, LayoutGrid, Lock, Maximize2, MessageSquare, Mic, MicOff, Minimize2, Minus, Monitor, MonitorUp, MoreHorizontal, MoreVertical, Music, PanelRight, Pause, PencilLine, Phone, PhoneOff, Pin, PinOff, Play, Send, Shield, Square, Sparkles, UserPlus, Users, Video, VideoOff, Volume2, VolumeX, X, AppWindow, Film, PictureInPicture2, Camera } from 'lucide-react';
@@ -155,20 +156,17 @@ function RoomAudio() {
 }
 
 function PeerAudio({ stream, screen, volume }: { stream: MediaStream; screen: MediaStream | null; volume: number }) {
-  const a = useRef<HTMLAudioElement>(null);
-  const b = useRef<HTMLAudioElement>(null);
-  useEffect(() => {
-    if (a.current && a.current.srcObject !== stream) a.current.srcObject = stream;
-    if (b.current && b.current.srcObject !== screen) b.current.srcObject = screen;
-  }, [stream, screen]);
-  useEffect(() => {
-    if (a.current) a.current.volume = volume;
-    if (b.current) b.current.volume = volume;
-  }, [volume]);
+  const voice = useRemoteAudio(stream, volume);
+  const sharedScreen = useRemoteAudio(screen, volume);
   return (
     <>
-      <audio ref={a} autoPlay />
-      {screen && <audio ref={b} autoPlay />}
+      <audio ref={voice.ref} autoPlay />
+      <audio ref={sharedScreen.ref} autoPlay />
+      {(voice.needsGesture || sharedScreen.needsGesture) && (
+        <button type="button" className="call-volume__enable call-volume__enable--room" onClick={() => { void voice.play(); void sharedScreen.play(); }}>
+          Включить звук звонка
+        </button>
+      )}
     </>
   );
 }

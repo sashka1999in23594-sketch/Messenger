@@ -27,14 +27,12 @@ import {
   Pencil,
   Play,
   Plus,
-  Radio,
   Repeat,
   Search,
   Share2,
   Shuffle,
   ThumbsUp,
   Trash2,
-  Upload,
   Users,
   X,
 } from 'lucide-react';
@@ -44,7 +42,6 @@ import type {
   Paginated,
   Playlist,
   Post,
-  PostKind,
   Visibility,
 } from '@omni/shared';
 import { LIMITS } from '@omni/shared';
@@ -84,16 +81,13 @@ import { patchPostEverywhere, removePostEverywhere, usePostActions } from '../po
 import { PremiereChat, PremiereWaiting, usePremierePhase, usePremiereRoom } from '../live/premiere';
 import {
   ChannelLine,
-  CreateButton,
   DescriptionText,
   LiveBadge,
-  LiveCard,
   SaveDialog,
   Shelf,
   SubscribeButton,
   UploadVideoForm,
   useChannel,
-  useLiveList,
   VideoCard,
   VideoCardSkeleton,
   VideoChips,
@@ -134,7 +128,6 @@ export function VideoHome({ mode }: { mode: 'for-you' | 'following' | 'trending'
   const tag = mode === 'for-you' ? params.get('tag') : null;
   const isAll = mode === 'for-you' && !tag;
   const hidden = useHiddenVideos();
-  const live = useLiveList();
   const list = useCursorList<Post>(
     tag ? ['tag-videos', tag] : qk.feed(mode, 'video'),
     tag ? `/hashtags/${encodeURIComponent(tag)}/posts` : `/feed/${mode}?kind=video`,
@@ -157,7 +150,6 @@ export function VideoHome({ mode }: { mode: 'for-you' | 'following' | 'trending'
     (p) => premiereState(p) !== null && !hidden.has(p.id),
   );
   const reels = (shorts.data?.items ?? []).filter((p) => !hidden.has(p.id));
-  const liveNow = live.data?.live ?? [];
   const active: ChipId = tag
     ? `tag:${tag}`
     : mode === 'following'
@@ -183,7 +175,6 @@ export function VideoHome({ mode }: { mode: 'for-you' | 'following' | 'trending'
         <div className="vhome">
           <div className="vhome__top">
             <VideoChips active={active} />
-            <CreateButton />
           </div>
 
           {tag && (
@@ -207,21 +198,6 @@ export function VideoHome({ mode }: { mode: 'for-you' | 'following' | 'trending'
             </div>
           )}
 
-          {isAll && liveNow.length > 0 && (
-            <Shelf
-              title="Сейчас в эфире"
-              icon={<LiveBadge small label="Live" />}
-              more={{ to: '/live' }}
-              className="vshelf--live"
-            >
-              {liveNow.map((s) => (
-                <div key={s.id} className="vshelf__cell">
-                  <LiveCard s={s} />
-                </div>
-              ))}
-            </Shelf>
-          )}
-
           {list.error ? (
             <ErrorState error={list.error} onRetry={() => void list.refetch()} />
           ) : !list.isLoading && items.length === 0 && !list.hasNextPage ? (
@@ -233,16 +209,6 @@ export function VideoHome({ mode }: { mode: 'for-you' | 'following' | 'trending'
                   : tag
                     ? 'Видео с этим хэштегом пока нет'
                     : 'Видео пока нет'
-              }
-              text={
-                mode === 'following'
-                  ? 'Подпишитесь на авторов, чтобы видеть их новые видео'
-                  : 'Загрузите первое видео — оно появится здесь'
-              }
-              action={
-                <ButtonLink to="/video/upload" pill icon={<Upload size={16} />}>
-                  Загрузить видео
-                </ButtonLink>
               }
             />
           ) : (
@@ -1389,17 +1355,7 @@ export function LibraryList({ kind }: { kind: 'watch-later' | 'liked' }) {
       items={items}
       listParam={kind === 'liked' ? 'LL' : 'WL'}
       loading={list.isLoading}
-      empty={
-        <EmptyState
-          icon={kind === 'liked' ? <Heart size={28} /> : <Clock size={28} />}
-          title="Список пуст"
-          text={
-            kind === 'liked'
-              ? 'Ставьте «Нравится» видео — они соберутся здесь'
-              : 'Нажмите «Сохранить» или значок часов на превью, чтобы посмотреть видео позже'
-          }
-        />
-      }
+      empty={null}
       onRemove={remove}
       footer={
         <LoadMore
@@ -1638,417 +1594,42 @@ export function PlaylistPage() {
 
 // ─── Творческая студия ──────────────────────────────────────────────────────
 
-interface StudioData {
-  totals: Record<'posts' | 'views' | 'likes' | 'comments' | 'reposts' | 'followers', number>;
-  byKind: { kind: PostKind; posts: number; views: number; likes: number }[];
-  top: Post[];
-}
-
-const KIND_LABEL: Record<PostKind, string> = {
-  note: 'Заметки',
-  photo: 'Фото',
-  video: 'Видео',
-  short: 'Reels',
-};
 const VIS_LABEL: Record<Visibility, { label: string; icon: typeof Globe }> = {
   public: { label: 'Открытый', icon: Globe },
   followers: { label: 'Подписчики', icon: Users },
   private: { label: 'Только я', icon: Lock },
 };
 
-function StudioShell({ children, tab }: { children: ReactNode; tab: 'dashboard' | 'content' }) {
+export function StudioPage() {
+  const me = useMe();
+  const content = useCursorList<Post>(
+    qk.userPosts(me.id, 'video'),
+    `/users/${me.id}/posts?tab=video`,
+    { limit: 30 },
+  );
+  const items = flatPages(content.data);
+  const [editing, setEditing] = useState<Post | null>(null);
   return (
     <div className="scroll">
       <div className="vroot">
         <div className="vstudio">
-          <header className="vpage-head vpage-head--row">
-            <div>
-              <h1>{tab === 'dashboard' ? 'Панель управления каналом' : 'Контент на канале'}</h1>
+          <header className="vpage-head"><h1>Мой контент</h1></header>
+          {content.isLoading && <SkeletonGrid n={4} />}
+          {content.isError && <ErrorState error={content.error} onRetry={() => void content.refetch()} />}
+          {items.length > 0 && (
+            <div className="vs-table">
+              <div className="vs-table__head">
+                <span>Видео</span><span>Доступ</span><span>Дата</span>
+                <span className="num">Просмотры</span><span className="num">Комм.</span><span className="num">Нравится</span>
+              </div>
+              {items.map((post) => <ContentRow key={post.id} post={post} onEdit={() => setEditing(post)} />)}
             </div>
-            <div className="row gap-2 wrap">
-              <ButtonLink
-                to="/live/new"
-                variant="secondary"
-                size="sm"
-                pill
-                icon={<Radio size={16} />}
-              >
-                Трансляция
-              </ButtonLink>
-              <ButtonLink to="/video/upload" size="sm" pill icon={<Upload size={16} />}>
-                Загрузить видео
-              </ButtonLink>
-            </div>
-          </header>
-          <TabLinks
-            tabs={[
-              { to: '/video/studio', label: 'Панель' },
-              { to: '/video/studio/content', label: 'Контент' },
-            ]}
-          />
-          <div className="vstudio__body">{children}</div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-export function StudioPage({ tab }: { tab: 'dashboard' | 'content' }) {
-  return (
-    <StudioShell tab={tab}>
-      {tab === 'dashboard' ? <StudioDashboard /> : <StudioContent />}
-    </StudioShell>
-  );
-}
-
-function StudioDashboard() {
-  const me = useMe();
-  const q = useQuery({ queryKey: ['studio'], queryFn: () => api.get<StudioData>('/me/studio') });
-  const latest = useQuery({
-    queryKey: ['user-posts', me.id, 'video', 'latest'],
-    queryFn: () => api.get<Paginated<Post>>(`/users/${me.id}/posts?tab=video&limit=1`),
-  });
-  const premieres = useQuery({
-    queryKey: ['premieres'],
-    queryFn: () => api.get<{ items: Post[] }>('/premieres'),
-  });
-  const live = useLiveList();
-  if (q.isLoading)
-    return (
-      <div className="vs-grid">
-        {Array.from({ length: 4 }, (_, i) => (
-          <Skeleton key={i} height={220} radius={16} />
-        ))}
-      </div>
-    );
-  if (!q.data) return <ErrorState error={q.error} onRetry={() => void q.refetch()} />;
-  const d = q.data;
-  const maxViews = Math.max(1, ...d.byKind.map((k) => k.views));
-  const last = latest.data?.items[0];
-  const mine = (premieres.data?.items ?? []).filter(
-    (p) => p.author.id === me.id && premiereState(p),
-  );
-  const streams = [...(live.data?.live ?? []), ...(live.data?.recent ?? [])]
-    .filter((s) => s.owner.id === me.id)
-    .slice(0, 4);
-  return (
-    <div className="vs-grid">
-      <section className="vs-card">
-        <h2 className="vs-card__title">Последнее видео</h2>
-        {last ? (
-          <>
-            <Link to={`/watch/${last.id}`} className="vs-latest">
-              <span className="vs-latest__thumb">
-                {last.media[0]?.posterUrl && <img src={last.media[0].posterUrl} alt="" />}
-                {last.media[0]?.durationSec ? (
-                  <span className="vbadge vbadge--dur">{duration(last.media[0].durationSec)}</span>
-                ) : null}
-              </span>
-              <b className="clamp-2">{last.title}</b>
-            </Link>
-            <dl className="vs-rows">
-              <div>
-                <dt>Просмотры</dt>
-                <dd>{compactNumber(last.stats.views)}</dd>
-              </div>
-              <div>
-                <dt>Нравится</dt>
-                <dd>{compactNumber(last.stats.likes)}</dd>
-              </div>
-              <div>
-                <dt>Комментарии</dt>
-                <dd>{compactNumber(last.stats.comments)}</dd>
-              </div>
-              <div>
-                <dt>Опубликовано</dt>
-                <dd>{timeAgo(last.createdAt)}</dd>
-              </div>
-            </dl>
-            <Link to="/video/studio/content" className="vs-link">
-              Перейти к контенту
-            </Link>
-          </>
-        ) : (
-          <div className="vs-empty">
-            <Upload size={28} />
-            <span>Загрузите первое видео — здесь появится его статистика</span>
-            <ButtonLink to="/video/upload" pill size="sm">
-              Загрузить видео
-            </ButtonLink>
-          </div>
-        )}
-      </section>
-
-      <section className="vs-card">
-        <h2 className="vs-card__title">Аналитика канала</h2>
-        <div className="vs-big">
-          <span>Подписчики</span>
-          <b>{d.totals.followers.toLocaleString('ru')}</b>
-        </div>
-        <h3 className="vs-card__sub">Сводные данные</h3>
-        <dl className="vs-rows">
-          <div>
-            <dt>
-              <Eye size={14} /> Просмотры
-            </dt>
-            <dd>{compactNumber(d.totals.views)}</dd>
-          </div>
-          <div>
-            <dt>
-              <ThumbsUp size={14} /> Нравится
-            </dt>
-            <dd>{compactNumber(d.totals.likes)}</dd>
-          </div>
-          <div>
-            <dt>
-              <MessageSquare size={14} /> Комментарии
-            </dt>
-            <dd>{compactNumber(d.totals.comments)}</dd>
-          </div>
-          <div>
-            <dt>
-              <Repeat size={14} /> Репосты
-            </dt>
-            <dd>{compactNumber(d.totals.reposts)}</dd>
-          </div>
-          <div>
-            <dt>
-              <Clapperboard size={14} /> Публикации
-            </dt>
-            <dd>{compactNumber(d.totals.posts)}</dd>
-          </div>
-        </dl>
-      </section>
-
-      <section className="vs-card">
-        <h2 className="vs-card__title">Просмотры по форматам</h2>
-        <div className="vs-bars">
-          {d.byKind.map((k) => (
-            <div key={k.kind} className="vs-bar">
-              <span className="vs-bar__label">
-                {KIND_LABEL[k.kind]} <span>{k.posts}</span>
-              </span>
-              <span className="vs-bar__track">
-                <span style={{ width: `${(k.views / maxViews) * 100}%` }} />
-              </span>
-              <span className="vs-bar__num">{compactNumber(k.views)}</span>
-            </div>
-          ))}
-          {d.byKind.length === 0 && (
-            <span className="vs-muted">Опубликуйте первый материал, чтобы увидеть статистику</span>
           )}
+          <LoadMore hasMore={!!content.hasNextPage} loading={content.isFetchingNextPage} onLoad={() => void content.fetchNextPage()} />
+          {editing && <EditDialog post={editing} onClose={() => setEditing(null)} />}
         </div>
-      </section>
-
-      <section className="vs-card vs-card--wide">
-        <h2 className="vs-card__title">Лучшие публикации</h2>
-        <div className="vs-top">
-          {d.top.map((p, i) => (
-            <Link
-              key={p.id}
-              to={
-                p.kind === 'video'
-                  ? `/watch/${p.id}`
-                  : p.kind === 'short'
-                    ? `/reels?start=${p.id}`
-                    : `/post/${p.id}`
-              }
-              className="vs-top__row"
-            >
-              <span className="vs-top__idx">{i + 1}</span>
-              <span className="vs-top__thumb">
-                {p.media[0]?.posterUrl ? (
-                  <img src={p.media[0].posterUrl} alt="" loading="lazy" />
-                ) : p.media[0]?.kind === 'image' ? (
-                  <img src={p.media[0].url} alt="" loading="lazy" />
-                ) : null}
-              </span>
-              <span className="vs-top__title clamp-2">{p.title || p.text || '—'}</span>
-              <span className="vs-top__kind">{KIND_LABEL[p.kind]}</span>
-              <span className="vs-top__num">
-                <Eye size={14} /> {compactNumber(p.stats.views)}
-              </span>
-            </Link>
-          ))}
-          {d.top.length === 0 && <span className="vs-muted">Пока нет публикаций</span>}
-        </div>
-      </section>
-
-      {(mine.length > 0 || streams.length > 0) && (
-        <section className="vs-card">
-          <h2 className="vs-card__title">Премьеры и трансляции</h2>
-          <div className="vs-list">
-            {mine.map((p) => (
-              <Link key={p.id} to={`/watch/${p.id}`} className="vs-list__row">
-                <Clapperboard size={16} />
-                <span className="ellipsis">{p.title}</span>
-                <span className="vs-muted">
-                  {premiereState(p) === 'live' ? 'идёт' : fullDate(p.premiereAt!)}
-                </span>
-              </Link>
-            ))}
-            {streams.map((s) => (
-              <Link
-                key={s.id}
-                to={
-                  s.status === 'live'
-                    ? `/live/${s.id}`
-                    : s.recordingPostId
-                      ? `/watch/${s.recordingPostId}`
-                      : `/live/${s.id}`
-                }
-                className="vs-list__row"
-              >
-                <Radio size={16} />
-                <span className="ellipsis">{s.title}</span>
-                <span className="vs-muted">
-                  {s.status === 'live'
-                    ? 'в эфире'
-                    : `${timeAgo(s.startedAt)} · пик ${s.peakViewers}`}
-                </span>
-              </Link>
-            ))}
-          </div>
-        </section>
-      )}
-    </div>
-  );
-}
-
-function StudioContent() {
-  const me = useMe();
-  const [kind, setKind] = useState<'video' | 'short' | 'live'>('video');
-  const content = useCursorList<Post>(
-    ['user-posts', me.id, kind],
-    `/users/${me.id}/posts?tab=${kind}`,
-    { enabled: kind !== 'live', limit: 30 },
-  );
-  const live = useLiveList();
-  const items = flatPages(content.data);
-  const streams = [...(live.data?.live ?? []), ...(live.data?.recent ?? [])].filter(
-    (s) => s.owner.id === me.id,
-  );
-  const [editing, setEditing] = useState<Post | null>(null);
-  return (
-    <>
-      <div className="vstudio__filters">
-        {(
-          [
-            ['video', 'Видео'],
-            ['short', 'Reels'],
-            ['live', 'Трансляции'],
-          ] as const
-        ).map(([k, label]) => (
-          <button
-            key={k}
-            type="button"
-            className={cn('vchip', kind === k && 'vchip--on')}
-            onClick={() => setKind(k)}
-          >
-            {label}
-          </button>
-        ))}
       </div>
-      {kind === 'live' ? (
-        streams.length === 0 ? (
-          <EmptyState
-            icon={<Radio size={28} />}
-            title="Трансляций пока нет"
-            action={
-              <ButtonLink to="/live/new" pill>
-                Начать трансляцию
-              </ButtonLink>
-            }
-          />
-        ) : (
-          <div className="vs-table">
-            <div className="vs-table__head">
-              <span>Трансляция</span>
-              <span>Статус</span>
-              <span>Дата</span>
-              <span className="num">Зрители</span>
-              <span className="num">Пик</span>
-              <span />
-            </div>
-            {streams.map((s) => (
-              <div key={s.id} className="vs-table__row">
-                <Link
-                  to={
-                    s.status === 'live'
-                      ? `/live/${s.id}`
-                      : s.recordingPostId
-                        ? `/watch/${s.recordingPostId}`
-                        : `/live/${s.id}`
-                  }
-                  className="vs-table__video"
-                >
-                  <span className="vs-table__thumb vs-table__thumb--live">
-                    <Radio size={20} />
-                  </span>
-                  <span className="vs-table__text">
-                    <b className="clamp-2">{s.title}</b>
-                    <span className="clamp-1">{s.description || 'Без описания'}</span>
-                  </span>
-                </Link>
-                <span>
-                  {s.status === 'live' ? (
-                    <LiveBadge small />
-                  ) : s.recordingPostId ? (
-                    'Запись опубликована'
-                  ) : (
-                    'Завершена'
-                  )}
-                </span>
-                <span className="vs-table__date">{fullDate(s.startedAt)}</span>
-                <span className="num" data-label="Зрители:">
-                  {s.totalViewers}
-                </span>
-                <span className="num" data-label="Пик:">
-                  {s.peakViewers}
-                </span>
-                <span />
-              </div>
-            ))}
-          </div>
-        )
-      ) : content.isLoading ? (
-        <div className="vs-table">
-          {Array.from({ length: 4 }, (_, i) => (
-            <Skeleton key={i} height={72} radius={10} />
-          ))}
-        </div>
-      ) : items.length === 0 ? (
-        <EmptyState
-          icon={<Upload size={28} />}
-          title={kind === 'short' ? 'Reels пока нет' : 'Видео пока нет'}
-          action={
-            <ButtonLink to={kind === 'short' ? '/reels/new' : '/video/upload'} pill>
-              {kind === 'short' ? 'Снять Reels' : 'Загрузить видео'}
-            </ButtonLink>
-          }
-        />
-      ) : (
-        <div className="vs-table">
-          <div className="vs-table__head">
-            <span>{kind === 'short' ? 'Reels' : 'Видео'}</span>
-            <span>Доступ</span>
-            <span>Дата</span>
-            <span className="num">Просмотры</span>
-            <span className="num">Комм.</span>
-            <span className="num">Нравится</span>
-          </div>
-          {items.map((p) => (
-            <ContentRow key={p.id} post={p} onEdit={() => setEditing(p)} />
-          ))}
-        </div>
-      )}
-      <LoadMore
-        hasMore={kind !== 'live' && !!content.hasNextPage}
-        loading={content.isFetchingNextPage}
-        onLoad={() => void content.fetchNextPage()}
-      />
-      {editing && <EditDialog post={editing} onClose={() => setEditing(null)} />}
-    </>
+    </div>
   );
 }
 

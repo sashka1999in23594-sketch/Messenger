@@ -75,7 +75,6 @@ function AppRow({ a, i }: { a: CatalogApp; i: number }) {
           <Verified size={15} />
         </span>
         <span className="apps-row__desc">{a.desc}</span>
-        <span className={`apps-row__how apps-row__how--${a.how}`}>{a.how === 'web' ? 'Официальная веб-версия' : a.how === 'api' ? 'Чаты — в общем списке Sunnet' : 'Приложение Sunnet'}</span>
       </span>
       <button
         type="button"
@@ -105,81 +104,48 @@ export function AppsCatalog() {
   const [params] = useSearchParams();
   const [q, setQ] = useState(() => params.get('q') ?? '');
   const [cat, setCat] = useState<string>('all');
-  const opened = useMemo(readOpened, []);
-  const forYou = useMemo(() => recommend(opened), [opened]);
   const list = useMemo(() => {
     const s = q.trim().toLowerCase();
     return CATALOG.filter((a) => (cat === 'all' || a.cat === cat) && (!s || `${a.name} ${a.desc} ${a.tags}`.toLowerCase().includes(s))).sort((x, y) => y.pop - x.pop);
   }, [q, cat]);
 
+  const [history, setHistory] = useState(false);
   return (
     <div className="scroll">
-      <div className="apps">
-        <header className="apps-hero">
-          <div className="apps-hero__sun" aria-hidden />
-          <h1 className="apps-hero__title">Приложения</h1>
-          <p className="apps-hero__sub">Заблокированные в РФ сервисы — открываются здесь без VPN</p>
+      <div className="app-store">
+        <header className="app-store__header">
+          <h1>Sunnet Store</h1>
           <label className="apps-search">
             <Search size={18} aria-hidden />
-            <input id="apps-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Найти приложение или сервис" autoComplete="off" />
+            <input id="apps-q" value={q} onChange={(event) => { setQ(event.target.value); setHistory(false); }} placeholder="Найти приложение" aria-label="Найти приложение" autoComplete="off" />
           </label>
         </header>
-
-        <div className="apps-links">
-          <button type="button" className="apps-row__open" onClick={() => void openPath('/apps/subscriptions')}>
-            Мои подписки
-          </button>
-        </div>
-        <nav className="apps-cats" aria-label="Категории">
-          {[{ id: 'all', label: 'Все' }, ...CATEGORIES].map((c) => (
-            <button key={c.id} type="button" className={`apps-cat ${cat === c.id ? 'is-on' : ''}`} onClick={() => setCat(c.id)}>
-              {c.label}
-            </button>
-          ))}
-        </nav>
-
-        {!q && cat === 'all' && (
-          <section className="apps-sec">
-            <h2 className="apps-sec__title">
-              <Sparkles size={18} aria-hidden /> Подобрано для вас
-            </h2>
-            <ul className="apps-grid">
-              {forYou.map((a, i) => (
-                <AppRow key={a.id} a={a} i={i} />
-              ))}
-            </ul>
-          </section>
-        )}
-
-        <section className="apps-sec">
-          <h2 className="apps-sec__title">{q ? `Найдено: ${list.length}` : cat === 'all' ? 'Популярное' : CATEGORIES.find((c) => c.id === cat)?.label}</h2>
-          {list.length ? (
-            <ul className="apps-grid">
-              {list.map((a, i) => (
-                <AppRow key={a.id} a={a} i={Math.min(i, 12)} />
-              ))}
-            </ul>
-          ) : (
-            <p className="apps-empty">Ничего не нашлось. Попробуйте другое название.</p>
-          )}
-        </section>
-        {installHistory().length > 0 && !q && cat === 'all' && (
-          <section className="apps-sec">
-            <h2 className="apps-sec__title">История установок</h2>
-            <ul className="apps-history">
-              {installHistory()
-                .slice(0, 10)
-                .map((h) => (
-                  <li key={h.at}>
-                    <b>{h.name}</b> · {h.publisher} · {new Date(h.at).toLocaleString('ru', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
-                  </li>
+        <div className="app-store__body">
+          <nav className="app-store__nav" aria-label="Категории приложений">
+            {[{ id: 'all', label: 'Все приложения' }, ...CATEGORIES].map((entry) => (
+              <button key={entry.id} type="button" aria-pressed={!history && cat === entry.id} onClick={() => { setHistory(false); setCat(entry.id); }}>
+                {entry.label}
+              </button>
+            ))}
+            <button type="button" onClick={() => setHistory(true)} aria-pressed={history}>История установок</button>
+            <button type="button" onClick={() => void openPath('/apps/subscriptions')}>Мои подписки</button>
+          </nav>
+          <main className="app-store__catalog">
+            {history ? (
+              <ul className="apps-history">
+                {installHistory().slice(0, 30).map((entry) => (
+                  <li key={entry.at}><b>{entry.name}</b> · {new Date(entry.at).toLocaleDateString('ru-RU')}</li>
                 ))}
-            </ul>
-          </section>
-        )}
-        <p className="apps-note">
-          Сервисы открываются своей официальной веб-версией — Sunnet не получает ваши пароли и не копирует защищённый контент. Объединение чатов Telegram и WhatsApp в общий список Sunnet требует серверной интеграции через их официальные API и появится отдельным обновлением.
-        </p>
+              </ul>
+            ) : list.length ? (
+              <ul className="apps-grid">
+                {list.map((app, index) => <AppRow key={app.id} a={app} i={Math.min(index, 12)} />)}
+              </ul>
+            ) : (
+              <p className="apps-empty">Ничего не найдено</p>
+            )}
+          </main>
+        </div>
       </div>
     </div>
   );

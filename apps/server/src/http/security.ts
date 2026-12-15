@@ -65,7 +65,7 @@ export async function registerSecurity(app: FastifyInstance): Promise<void> {
     req.deviceId = did;
     const token = req.cookies[SESSION_COOKIE];
     if (!token) return;
-    const s = app.ctx.services.sessions.resolve(token, req.ip);
+    const s = app.ctx.services.sessions.resolve(token, req.ip, did);
     if (s) req.auth = { userId: s.userId, sessionId: s.sessionId, role: s.role };
   });
 

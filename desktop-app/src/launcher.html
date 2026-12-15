@@ -305,8 +305,6 @@
 
       // ─── Состояние присылает главный процесс ──────────────────────────────
       const mb = (b) => `${(b / 1048576).toFixed(1)} МБ`;
-      let connectStarted = 0;
-      let connectTimer = 0;
       function setBar(percent) {
         $('bar').classList.remove('is-busy');
         $('fill').style.width = `${percent}%`;
@@ -315,7 +313,6 @@
       window.launcher = (s) => {
         const status = $('status');
         status.classList.toggle('is-error', s.phase === 'error');
-        clearInterval(connectTimer);
         $('left').textContent = '';
         $('right').textContent = '';
         switch (s.phase) {
@@ -326,7 +323,7 @@
           case 'downloading': {
             const p = Math.max(0, Math.min(100, s.percent || 0));
             setBar(p);
-            status.textContent = `Загружаем обновление ${s.version}`;
+            status.textContent = `Скачивается обновление ${s.version}`;
             $('left').textContent = s.total ? `${mb(s.transferred || 0)} из ${mb(s.total)}` : '';
             $('right').textContent = s.speed ? `${Math.round(p)}% · ${mb(s.speed)}/с` : `${Math.round(p)}%`;
             break;
@@ -334,25 +331,6 @@
           case 'installing':
             setBar(100);
             status.textContent = 'Устанавливаем обновление — Sunnet перезапустится сам';
-            break;
-          case 'connecting': {
-            // Сервер просыпается: прогресс идёт плавно, к 30 секундам ~85 %
-            connectStarted ||= performance.now();
-            const tick = () => {
-              const sec = (performance.now() - connectStarted) / 1000;
-              const p = Math.min(95, 95 * (1 - Math.exp(-sec / 14)));
-              setBar(p);
-              $('right').textContent = `${Math.floor(p)}%`;
-              status.textContent = sec < 4 ? 'Подключаемся к серверу…' : sec < 15 ? 'Запускаем сервер…' : 'Сервер просыпается после перерыва…';
-            };
-            tick();
-            connectTimer = setInterval(tick, 250);
-            break;
-          }
-          case 'starting':
-            setBar(100);
-            $('right').textContent = '100%';
-            status.textContent = `Запускаем ${$('name').textContent}…`;
             break;
           case 'error':
             setBar(0);

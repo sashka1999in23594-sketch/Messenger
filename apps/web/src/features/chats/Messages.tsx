@@ -1,3 +1,6 @@
+import { api, errorMessage } from '../../shared/api/client';
+import { queryClient } from '../../shared/api/query';
+import { toast } from '../../shared/stores/ui';
 import { createContext, memo, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router';
@@ -480,7 +483,11 @@ const Bubble = memo(function Bubble({ msg, chat, myId, grouped, groupedNext, sec
               </span>
             </button>
           )}
-          {hasMedia && <MediaGrid media={msg.media} />}
+          {hasMedia && <MediaGrid media={msg.media} onSaveFile={chat.role && chat.type !== 'secret' && !msg.local ? (file) => {
+            void api.post('/desk/items/from-message', { chatId: chat.id, messageId: msg.id, mediaId: file.id })
+              .then(() => { void queryClient.invalidateQueries({ queryKey: ['desk-items'] }); toast('Файл сохранён на рабочий стол'); })
+              .catch((error) => toast({ text: errorMessage(error), kind: 'error' }));
+          } : undefined} />}
           {msg.kind === 'voice' && msg.media[0] && <VoiceMessage media={msg.media[0]} out={out} />}
           {msg.kind === 'round' && msg.media[0] && <RoundMessage media={msg.media[0]} />}
           {msg.kind === 'poll' && msg.poll && <PollMessage message={msg} canClose={out || isAdmin} />}

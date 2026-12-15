@@ -1635,3 +1635,29 @@
 .rl-bar__btn:disabled {
   opacity: 0.5;
 }
+
+.rl-info__title {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.rl-info__repost,
+.rl-repost-cta {
+  width: fit-content;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.rl-info__repost {
+  color: inherit;
+  font-size: .8rem;
+}
+
+.rl-info__author .rl-glass-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+}

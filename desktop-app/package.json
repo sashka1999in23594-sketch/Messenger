@@ -1,12 +1,12 @@
 {
   "name": "sunnet-desktop",
   "productName": "Sunnet",
-  "version": "1.8.1",
+  "version": "1.9.0",
   "private": true,
   "description": "Sunnet для компьютера — приложение-обёртка над веб-версией мессенджера",
   "author": {
     "name": "Sunnet",
-    "email": "spaceup.support@gmail.com"
+    "email": "sunnet.space.support@gmail.com"
   },
   "homepage": "https://omni-w0fb.onrender.com",
   "license": "UNLICENSED",
@@ -115,7 +115,7 @@
       "executableName": "sunnet",
       "syncDesktopName": true,
       "category": "Network;InstantMessaging",
-      "maintainer": "Sunnet <spaceup.support@gmail.com>",
+      "maintainer": "Sunnet <sunnet.space.support@gmail.com>",
       "vendor": "Sunnet",
       "synopsis": "Мессенджер Sunnet"
     },

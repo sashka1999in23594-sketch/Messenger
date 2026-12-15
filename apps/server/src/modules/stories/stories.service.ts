@@ -1,3 +1,4 @@
+import type { StoryDraft } from '@omni/shared';
 /**
  * Истории на 24 часа (как в Instagram/Telegram): видят подписчики или только
  * «Близкие друзья», автор видит просмотры и реакции. Истёкшие истории остаются
@@ -143,6 +144,65 @@ export class StoriesService {
       { id, u: userId, m: input.mediaId, t: input.text || null, now, exp: now + STORY_TTL_HOURS * 3600 * 1000, aud: input.audience, ar: input.allowReplies },
     );
     return this.toDto([this.row(id)!], userId)[0]!;
+  }
+
+  createBatch(userId: string, inputs: Parameters<StoriesService['create']>[1][]): Story[] {
+    return this.db.tx(() => inputs.map((input) => this.create(userId, input)));
+  }
+
+  draftList(userId: string): StoryDraft[] {
+    const rows = this.db.all<{ id: string; items: string; audience: StoryAudience; allow_replies: number; updated_at: number }>(
+      'SELECT * FROM story_drafts WHERE author_id = :user ORDER BY updated_at DESC LIMIT 100',
+      { user: userId },
+    );
+    return rows.map((row) => {
+      const items = JSON.parse(row.items) as { mediaId: string; text?: string }[];
+      const media = this.media.items(items.map((item) => item.mediaId));
+      return {
+        id: row.id, audience: row.audience, allowReplies: !!row.allow_replies, updatedAt: iso(row.updated_at),
+        items: items.flatMap((item) => {
+          const attachment = media.get(item.mediaId);
+          return attachment ? [{ media: attachment, text: item.text ?? '' }] : [];
+        }),
+      };
+    });
+  }
+
+  saveDraft(userId: string, items: Parameters<StoriesService['createBatch']>[1], draftId?: string): { id: string } {
+    const id = draftId ?? newId();
+    const reference = items[0]!;
+    this.media.assertOwned(userId, items.map((item) => item.mediaId), ['image', 'video']);
+    this.db.tx(() => {
+      const params = { user: userId, id, items: JSON.stringify(items.map(({ mediaId, text }) => ({ mediaId, text }))),
+        audience: reference.audience, replies: reference.allowReplies, now: Date.now() };
+      if (draftId) {
+        const changed = this.db.run(
+          'UPDATE story_drafts SET items = :items, audience = :audience, allow_replies = :replies, updated_at = :now WHERE id = :id AND author_id = :user',
+          params,
+        );
+        if (!changed.changes) throw notFound('Черновик истории не найден');
+      } else {
+        if ((this.db.value<number>('SELECT count(*) FROM story_drafts WHERE author_id = :user', { user: userId }) ?? 0) >= 100)
+          throw badRequest('Достигнут лимит черновиков историй');
+        this.db.run(
+          'INSERT INTO story_drafts (id, author_id, items, audience, allow_replies, updated_at) VALUES (:id, :user, :items, :audience, :replies, :now)',
+          params,
+        );
+      }
+    });
+    return { id };
+  }
+
+  removeDraft(userId: string, id: string): void {
+    if (!this.db.run('DELETE FROM story_drafts WHERE id = :id AND author_id = :user', { id, user: userId }).changes)
+      throw notFound('Черновик истории не найден');
+  }
+
+  publishDraft(userId: string, id: string, items: Parameters<StoriesService['createBatch']>[1]): Story[] {
+    return this.db.tx(() => {
+      this.removeDraft(userId, id);
+      return this.createBatch(userId, items);
+    });
   }
 
   private row(id: string): StoryRow | undefined {

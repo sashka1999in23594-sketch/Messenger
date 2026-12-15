@@ -143,6 +143,20 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     });
   }
 
+  app.post('/auth/session/rotate', { config: sensitiveRateLimit }, async (req, reply) => {
+    noStore(reply);
+    const auth = requireAuth(req);
+    const current = req.cookies[SESSION_COOKIE];
+    if (!current) throw forbidden('Сеанс недоступен');
+    const token = services.sessions.rotate(auth.sessionId, current);
+    if (!token) throw forbidden('Сеанс уже обновлён');
+    reply.setCookie(SESSION_COOKIE, token, {
+      path: '/', httpOnly: true, sameSite: 'strict', secure: config.secureCookies,
+      maxAge: Math.floor(config.sessionTtlMs / 1000),
+    });
+    return { ok: true };
+  });
+
   // ─── Почта аккаунта ────────────────────────────────────────────────────────
 
   app.post('/me/email/send-code', { config: mailRateLimit }, async (req) => {
