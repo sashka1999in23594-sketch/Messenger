@@ -14,16 +14,16 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@fastify/cookie": "^11.0.2",
-    "@fastify/helmet": "^13.0.2",
+    "@fastify/cookie": "^11.1.6",
+    "@fastify/helmet": "^13.2.1",
     "@fastify/multipart": "^9.2.1",
     "@fastify/rate-limit": "^10.3.0",
     "@fastify/static": "^10.1.6",
-    "@fastify/websocket": "^11.2.0",
+    "@fastify/websocket": "^11.3.8",
     "@omni/shared": "0.1.0",
     "@simplewebauthn/server": "^13.3.3",
-    "fastify": "^5.6.1",
-    "nodemailer": "^10.1.2",
+    "fastify": "^5.12.10",
+    "nodemailer": "^10.6.7",
     "telegram": "2.26.22",
     "zod": "^4.1.12"
   },
@@ -31,9 +31,9 @@
     "@types/node": "^22.18.0",
     "@types/nodemailer": "^8.0.2",
     "@types/ws": "^8.18.1",
-    "esbuild": "^0.25.10",
-    "tsx": "^4.20.6",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.16",
     "typescript": "~5.9.3",
-    "vitest": "^5.0.5"
+    "vitest": "^5.1.2"
   }
 }
