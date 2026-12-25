@@ -16,6 +16,9 @@ await build({
   target: 'node22',
   sourcemap: true,
   external: [...external, 'node:*'],
-  banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },
+  // __dirname и __filename нужны библиотеке шифрования: без них собранный сервер падает на старте
+  banner: {
+    js: "import { createRequire } from 'node:module'; import { fileURLToPath as __toPath } from 'node:url'; const require = createRequire(import.meta.url); const __filename = __toPath(import.meta.url); const __dirname = __toPath(new URL('.', import.meta.url));",
+  },
   logLevel: 'info',
 });

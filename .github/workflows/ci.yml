@@ -26,3 +26,16 @@ jobs:
         run: npm test
       - name: Сборка
         run: npm run build
+      # Тесты идут по исходникам; здесь проверяется, что собранный сервер действительно стартует
+      - name: Запуск собранного сервера
+        working-directory: apps/server
+        env:
+          NODE_ENV: production
+          PORT: 4555
+          DATA_DIR: /tmp/sunnet-smoke
+        run: |
+          mkdir -p "$DATA_DIR"
+          export APP_SECRET="$(openssl rand -hex 32)"
+          node --disable-warning=ExperimentalWarning dist/index.js > /tmp/smoke.log 2>&1 &
+          for i in $(seq 15); do curl -fsS http://127.0.0.1:4555/api/v1/health && exit 0; sleep 1; done
+          cat /tmp/smoke.log; exit 1
