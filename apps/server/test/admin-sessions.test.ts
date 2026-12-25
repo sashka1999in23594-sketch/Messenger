@@ -34,6 +34,8 @@ describe('устройства и отзыв сеанса', () => {
     expect((await client.post('/auth/session/rotate')).status).toBe(200);
     expect(client.cookies.get('omni_sid')).not.toBe(old);
     expect((await client.get('/auth/session')).body.me.id).toBe(user.id);
+    // Прежний токен доживает последнюю минуту (одновременные запросы), потом закрывает сеанс
+    app.ctx.db.run('UPDATE sessions SET rotated_at = rotated_at - 61000 WHERE user_id = :u', { u: user.id });
     client.cookies.set('omni_sid', old);
     expect((await client.get('/auth/session')).body.me).toBeNull();
   });

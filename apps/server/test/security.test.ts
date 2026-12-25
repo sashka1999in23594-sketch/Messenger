@@ -77,7 +77,7 @@ describe('auth & sessions', () => {
     expect(unknown.status).toBe(401);
     expect(wrong.status).toBe(401);
     expect(unknown.body.error.code).toBe(wrong.body.error.code);
-    // Блокировка — только после многих ошибок подряд (порог 8), чтобы случайная опечатка не запирала вход
+    // Блокировка — только после многих ошибок подряд (порог 5); после третьей ошибки — короткая пауза
     for (let i = 0; i < 7; i++) await c.post('/auth/login', { username: user.username, password: 'wrong-password-1' });
     const locked = await c.post('/auth/login', { username: user.username, password: 'correct-horse-battery-staple' });
     expect(locked.status).toBe(429);

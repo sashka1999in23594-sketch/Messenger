@@ -7,7 +7,6 @@ import { usePrefs } from '../../shared/stores/prefs';
 import { useUi } from '../../shared/stores/ui';
 import { cn } from '../../shared/lib/format';
 import { Loading } from '../../shared/ui';
-import { CallScreen } from '../../features/calls/CallScreen';
 import { RoomScreen } from '../../features/calls/RoomScreen';
 import { CommandPalette } from './CommandPalette';
 import { NotificationsPanel } from '../../features/notifications/NotificationsPanel';
@@ -122,7 +121,6 @@ export function Shell() {
       <BottomTabs />
       <MobileDrawer />
       <CommandPalette />
-      <CallScreen />
       <RoomScreen />
       <NotificationsPanel onOpen={(to) => navigate(to)} />
       <AppUpdate />

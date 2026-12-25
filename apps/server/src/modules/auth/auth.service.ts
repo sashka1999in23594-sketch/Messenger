@@ -4,10 +4,12 @@
  * удаление аккаунта. Защита от перебора: лимиты по IP (в роутере) +
  * экспоненциальная блокировка аккаунта + одинаковое время ответа.
  */
+import { verifyAction } from '@omni/crypto';
+import type { E2eeService } from '../keys/e2ee.service.js';
 import { ErrorCode, type RegisterInput, type TwoFactorMethod } from '@omni/shared';
 import type { Db } from '../../db/index.js';
 import { bool } from '../../db/index.js';
-import { AppError, badRequest, conflict } from '../../lib/errors.js';
+import { AppError, badRequest, conflict, forbidden } from '../../lib/errors.js';
 import { getDummyHash, hashPassword, randomToken, SecretBox, sha256, verifyPassword } from '../../lib/crypto.js';
 import { newId } from '../../lib/ids.js';
 import { generateTotpSecret, otpauthUrl, verifyTotp } from '../../lib/totp.js';
@@ -23,10 +25,15 @@ import type { SecurityLog } from './security-log.js';
 import type { SessionService } from './sessions.js';
 import { APP_NAME, checkPasswordPolicy } from '@omni/shared';
 
-// Защита от перебора пароля без долгих блокировок: короткая пауза после многих
-// ошибок подряд, не дольше 10 минут (раньше доходило до часа и дольше).
-const LOCK_THRESHOLD = 8;
-const LOCK_MAX_MINUTES = 10;
+/**
+ * Перебор пароля: после третьей ошибки паузы растут (5 и 20 секунд), пятая закрывает вход
+ * по паролю на 15 минут, следующие — вдвое дольше, до часа. Ключ доступа (passkey) при этом
+ * работает: его не подобрать, и чужие ошибки не запрут владельца.
+ */
+const LOCK_THRESHOLD = 5;
+const LOCK_MINUTES = 15;
+const LOCK_MAX_MINUTES = 60;
+const PAUSE_SEC: Record<number, number> = { 3: 5, 4: 20 };
 const CHALLENGE_TTL_MS = 5 * 60_000;
 const CHALLENGE_MAX_ATTEMPTS = 5;
 const RECOVERY_CODES = 10;
@@ -62,6 +69,8 @@ export class AuthService {
     private readonly mail: MailService,
     private readonly codes: EmailCodes,
     private readonly origin: string,
+    /** Каталог ключей устройств; null — только в тестах без шифрования */
+    private readonly e2ee: E2eeService | null = null,
   ) {
     this.totpBox = new SecretBox(appSecret, 'totp-secret');
   }
@@ -238,10 +247,17 @@ export class AuthService {
     const failures = after?.failed_logins ?? 1;
     let lockedUntil: number | null = null;
     if (failures >= LOCK_THRESHOLD) {
-      const minutes = Math.min(LOCK_MAX_MINUTES, 2 ** (failures - LOCK_THRESHOLD));
+      const minutes = Math.min(LOCK_MAX_MINUTES, LOCK_MINUTES * 2 ** (failures - LOCK_THRESHOLD));
       lockedUntil = Date.now() + minutes * 60_000;
       this.log.record(user.id, 'login_locked', meta, { minutes });
-    }
+      this.notifications.notify({
+        userId: user.id,
+        type: 'security',
+        entityType: 'session',
+        link: '/settings/security/sessions',
+        preview: `Кто-то ${failures} раз подряд ввёл неверный пароль. Вход по паролю закрыт на ${minutes} мин.`,
+      });
+    } else if (PAUSE_SEC[failures]) lockedUntil = Date.now() + PAUSE_SEC[failures]! * 1000;
     if (lockedUntil) this.db.run('UPDATE users SET locked_until = max(coalesce(locked_until, 0), :l) WHERE id = :id', { l: lockedUntil, id: user.id });
     this.log.record(user.id, type, meta);
   }
@@ -435,10 +451,18 @@ export class AuthService {
     this.revokeOtherSessions(userId, sessionId, meta);
   }
 
-  async changeUsername(userId: string, username: string, password: string, meta: RequestMeta): Promise<void> {
+  /** Смена @имени: пароль и подпись ключом устройства. Занятое имя получает случайные цифры. */
+  async changeUsername(userId: string, wanted: string, password: string, meta: RequestMeta, proof?: { deviceId: string; signature: string; at: number }): Promise<void> {
     const user = await this.assertPassword(userId, password);
-    if (user.username === username) return;
-    this.usersService.assertUsernameFree(username, userId);
+    if (user.username === wanted) return;
+    if (this.e2ee) {
+      const key = proof && this.e2ee.ownDevices(userId).find((d) => d.deviceId === proof.deviceId)?.identityKey;
+      const fresh = proof && Math.abs(Date.now() - proof.at) < 5 * 60_000;
+      if (!key || !fresh || !(await verifyAction(userId, key, `username|${wanted}|${proof.at}`, proof.signature))) {
+        throw forbidden('Смену имени нужно подтвердить ключом этого устройства');
+      }
+    }
+    const username = this.usersService.freeUsername(wanted, userId);
     this.db.run('UPDATE users SET username = :u, updated_at = :now WHERE id = :id', { u: username, now: Date.now(), id: userId });
     this.log.record(userId, 'username_changed', meta, { from: user.username, to: username });
   }

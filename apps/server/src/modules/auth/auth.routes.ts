@@ -22,7 +22,7 @@ import {
   type DevMail,
   type LoginResult,
 } from '@omni/shared';
-import { forbidden, notFound, parse } from '../../lib/errors.js';
+import { forbidden, notFound, parse, unauthorized } from '../../lib/errors.js';
 import { noStore, requestMeta, requireAuth, SESSION_COOKIE } from '../../http/request.js';
 import type { IssuedSession } from './auth.service.js';
 
@@ -148,7 +148,13 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     const auth = requireAuth(req);
     const current = req.cookies[SESSION_COOKIE];
     if (!current) throw forbidden('Сеанс недоступен');
-    const token = services.sessions.rotate(auth.sessionId, current);
+    const mark = String(req.headers['x-env'] ?? '').slice(0, 64);
+    const token = services.sessions.rotate(auth.sessionId, current, mark);
+    if (token === 'foreign') {
+      services.securityLog.record(auth.userId, 'session_foreign', requestMeta(req));
+      reply.clearCookie(SESSION_COOKIE, { path: '/' });
+      throw unauthorized('Сеанс открыт в другой среде — войдите заново');
+    }
     if (!token) throw forbidden('Сеанс уже обновлён');
     reply.setCookie(SESSION_COOKIE, token, {
       path: '/', httpOnly: true, sameSite: 'strict', secure: config.secureCookies,
@@ -244,7 +250,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
   app.post('/security/username', { config: sensitiveRateLimit }, async (req) => {
     const auth = requireAuth(req);
     const input = parse(changeUsernameSchema, req.body);
-    await services.auth.changeUsername(auth.userId, input.username, input.password, requestMeta(req));
+    await services.auth.changeUsername(auth.userId, input.username, input.password, requestMeta(req), input.proof);
     return services.users.me(auth.userId);
   });
 

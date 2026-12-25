@@ -100,6 +100,13 @@ export class E2eeService {
       .map(toDevice);
   }
 
+  /** Живые устройства одного человека. */
+  devicesOf(userId: string): E2eeDevice[] {
+    return this.db
+      .all<DeviceRow>('SELECT * FROM e2ee_devices WHERE user_id = :u AND revoked_at IS NULL AND last_seen_at > :since', { u: userId, since: Date.now() - DEVICE_IDLE_MS })
+      .map(toDevice);
+  }
+
   ownDevices(userId: string): (E2eeDevice & { label: string; lastSeenAt: string })[] {
     return this.db
       .all<DeviceRow>('SELECT * FROM e2ee_devices WHERE user_id = :u AND revoked_at IS NULL ORDER BY last_seen_at DESC', { u: userId })

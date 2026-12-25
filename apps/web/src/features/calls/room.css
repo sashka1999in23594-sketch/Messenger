@@ -2213,3 +2213,15 @@
     animation: none;
   }
 }
+
+.room-code {
+  padding: 3px 10px;
+  border-radius: var(--radius-full);
+  background: rgb(255 255 255 / 0.1);
+  font-size: 15px;
+  letter-spacing: 2px;
+  cursor: help;
+}
+.room-mobile .room-code {
+  align-self: center;
+}

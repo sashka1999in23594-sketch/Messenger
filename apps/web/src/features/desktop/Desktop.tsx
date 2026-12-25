@@ -15,7 +15,6 @@ import { Eye, EyeOff, LayoutGrid, Settings, XSquare, ZoomIn, ZoomOut, FolderPlus
 import { CommandPalette } from '../../app/layout/CommandPalette';
 import { LockScreen } from '../../app/layout/LockScreen';
 import { setRealtimeNavigate } from '../../app/realtime';
-import { CallScreen } from '../calls/CallScreen';
 import { RoomScreen } from '../calls/RoomScreen';
 import { NotificationsPanel } from '../notifications/NotificationsPanel';
 import { isAppPath, isMac, titleFor } from './apps';
@@ -380,7 +379,6 @@ export function Desktop() {
           ]}
         />
       </div>
-      <CallScreen />
       <RoomScreen />
       <NotificationsPanel onOpen={(to) => void openPath(to)} />
       <AppUpdate />

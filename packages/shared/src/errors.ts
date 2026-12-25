@@ -22,6 +22,8 @@ export const ErrorCode = {
   FlowExpired: 'FLOW_EXPIRED',
   /** Состав устройств чата изменился — сообщение нужно зашифровать заново */
   DevicesChanged: 'DEVICES_CHANGED',
+  /** Нужно решить задачу «я не робот» (X-Proof) */
+  ProofRequired: 'PROOF_REQUIRED',
   Internal: 'INTERNAL_ERROR',
 } as const;
 
@@ -39,6 +41,7 @@ export interface ApiErrorBody {
 }
 
 export const ERROR_MESSAGES: Record<ErrorCode, string> = {
+  PROOF_REQUIRED: 'Не удалось подтвердить, что вы не робот. Попробуйте ещё раз',
   DEVICES_CHANGED: 'Состав устройств в чате изменился — отправьте ещё раз',
   VALIDATION_ERROR: 'Проверьте правильность заполнения полей',
   UNAUTHORIZED: 'Нужно войти в аккаунт',

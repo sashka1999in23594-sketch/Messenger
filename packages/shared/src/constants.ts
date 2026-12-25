@@ -138,6 +138,8 @@ export const SECURITY_EVENT_LABELS: Record<string, string> = {
   register: 'Регистрация аккаунта',
   login_success: 'Успешный вход',
   login_failed: 'Неудачная попытка входа',
+  session_reuse: 'Старый ключ сеанса использован повторно — сеанс закрыт',
+  session_foreign: 'Сеанс открыт в другой среде — закрыт',
   login_locked: 'Вход временно заблокирован',
   login_2fa_failed: 'Неверный код 2FA',
   logout: 'Выход',

@@ -4,6 +4,8 @@
  * с машиночитаемым кодом.
  */
 import { API_PREFIX, ERROR_MESSAGES, type ApiErrorBody, type ErrorCode, type MediaItem } from '@omni/shared';
+import { environmentMark } from '../lib/environment';
+import { solveProof } from '../lib/proof';
 import { useUploads } from '../stores/uploads';
 
 export class ApiError extends Error {
@@ -56,7 +58,7 @@ async function toError(res: Response): Promise<ApiError> {
   return new ApiError(res.status, code, body?.error?.message ?? ERROR_MESSAGES[code as ErrorCode] ?? 'Ошибка', body?.error?.fields, body?.error?.retryAfter);
 }
 
-export async function request<T>(method: string, path: string, body?: unknown, retried = false): Promise<T> {
+export async function request<T>(method: string, path: string, body?: unknown, retried = false, proof?: string): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (method !== 'GET') {
@@ -64,6 +66,8 @@ export async function request<T>(method: string, path: string, body?: unknown, r
     const token = readCookie(CSRF_COOKIE);
     if (token) headers['X-CSRF-Token'] = token;
   }
+  if (proof) headers['X-Proof'] = proof;
+  if (path === '/auth/session/rotate') headers['X-Env'] = await environmentMark().catch(() => '');
   let res: Response;
   try {
     res = await fetch(`${API_PREFIX}${path}`, {
@@ -80,8 +84,10 @@ export async function request<T>(method: string, path: string, body?: unknown, r
     // Токен CSRF устарел (например, после входа в другой вкладке) — обновляем и повторяем один раз
     if (err.code === 'CSRF_FAILED' && !retried) {
       await refreshCsrf();
-      return request<T>(method, path, body, true);
+      return request<T>(method, path, body, true, proof);
     }
+    // Сервер просит решить задачу «я не робот» — решаем незаметно и повторяем
+    if (err.code === 'PROOF_REQUIRED' && !proof) return request<T>(method, path, body, retried, await solveProof());
     if (err.status === 401 && !path.startsWith('/auth/')) unauthorizedListeners.forEach((fn) => fn());
     throw err;
   }

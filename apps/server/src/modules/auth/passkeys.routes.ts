@@ -56,7 +56,7 @@ export async function passkeyRoutes(app: FastifyInstance): Promise<void> {
 
   function signIn(reply: FastifyReply, req: FastifyRequest, userId: string) {
     const user = services.usersRepo.byId(userId);
-    if (!user || user.is_system || (user.blocked_until && user.blocked_until > Date.now()) || (user.locked_until && user.locked_until > Date.now())) throw forbidden('Вход недоступен');
+    if (!user || user.is_system || (user.blocked_until && user.blocked_until > Date.now())) throw forbidden('Вход недоступен');
     const session = services.auth.completeLogin(user, requestMeta(req));
     reply.setCookie(SESSION_COOKIE, session.token, {
       path: '/', httpOnly: true, sameSite: 'strict', secure: config.secureCookies,

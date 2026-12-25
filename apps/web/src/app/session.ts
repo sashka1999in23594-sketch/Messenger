@@ -7,7 +7,8 @@ import { toast } from '../shared/stores/ui';
 import { confirm } from '../shared/ui/Modal';
 import { sessionEvents, startRealtime, stopRealtime } from './realtime';
 
-const ROTATE_INTERVAL = 12 * 60 * 60_000;
+/** Ключ сеанса живёт 15 минут, сам сеанс — 7 дней без захода */
+const ROTATE_INTERVAL = 15 * 60_000;
 let rotation: number | undefined;
 
 function stopRotation() {

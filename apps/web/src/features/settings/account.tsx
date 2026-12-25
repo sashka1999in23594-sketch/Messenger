@@ -1,3 +1,4 @@
+import { signAction } from '../../shared/crypto/signal';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useMutation } from '@tanstack/react-query';
@@ -157,7 +158,8 @@ export function UsernameSettings() {
   const [password, setPassword] = useState('');
   const [fields, setFields] = useState<Record<string, string>>({});
   const save = useMutation({
-    mutationFn: () => api.post<Me>('/security/username', { username, password }),
+    // Смену имени подтверждает ещё и ключ этого устройства
+    mutationFn: async () => api.post<Me>('/security/username', { username, password, proof: await signAction(`username|${username}`) }),
     onSuccess: (m) => {
       setMe(m);
       setPassword('');

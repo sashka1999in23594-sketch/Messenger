@@ -7,7 +7,6 @@ import { realtime } from '../shared/realtime/socket';
 import { useRealtime } from '../shared/stores/realtime';
 import { useSession } from '../shared/stores/session';
 import { toast } from '../shared/stores/ui';
-import { handleCallEvent, hangup, restoreIncomingCall, useCall } from '../shared/calls/engine';
 import { handleRoomEvent, leaveRoom, restoreRoom, useRoom } from '../shared/calls/room';
 import { startE2ee } from '../shared/crypto/signal';
 import { beacon } from '../shared/api/client';
@@ -115,11 +114,6 @@ function handle(event: ServerEvent): void {
     case 'counters':
       useSession.getState().setCounters(event.counters);
       break;
-    case 'call.incoming':
-    case 'call.updated':
-    case 'call.signal':
-      void handleCallEvent(event).catch(() => undefined);
-      break;
     case 'room.invite':
     case 'room.updated':
     case 'room.signal':
@@ -148,7 +142,6 @@ export function startRealtime(): void {
     if (activeChat.id) void queryClient.invalidateQueries({ queryKey: qk.messages(activeChat.id) });
   });
   realtime.connect();
-  void restoreIncomingCall();
   void restoreRoom();
   registerCallCleanup();
 }
@@ -165,12 +158,9 @@ function registerCallCleanup(): void {
   const endNow = () => {
     const room = useRoom.getState();
     if (room.room && (room.phase === 'active' || room.phase === 'joining')) beacon(`/calls/rooms/${room.room.id}/leave`);
-    const call = useCall.getState();
-    if (call.call && call.phase !== 'idle' && call.phase !== 'ended') beacon(`/calls/${call.call.id}/hangup`);
     // Сразу освобождаем камеру и микрофон. Иначе при закрытии окна без выгрузки
     // страницы (bfcache в браузере, сворачивание в трей) индикатор камеры/микрофона
     // продолжает гореть, хотя для собеседников звонок уже завершён.
-    call.localStream?.getTracks().forEach((t) => t.stop());
     room.local?.getTracks().forEach((t) => t.stop());
     room.screen?.getTracks().forEach((t) => t.stop());
     room.studio?.getTracks().forEach((t) => t.stop());
@@ -179,7 +169,6 @@ function registerCallCleanup(): void {
   window.addEventListener('beforeunload', endNow);
   (window as Window & { __sunnetEndCall?: () => void }).__sunnetEndCall = () => {
     void leaveRoom().catch(() => undefined);
-    void hangup().catch(() => undefined);
   };
 }
 

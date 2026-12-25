@@ -6,7 +6,7 @@
 import { useEffect, useState } from 'react';
 import type { CallSignal, LiveStream } from '@omni/shared';
 import { api, errorMessage } from '../../shared/api/client';
-import { getIce } from '../../shared/calls/engine';
+import { getIce } from '../../shared/calls/ice';
 import { realtime } from '../../shared/realtime/socket';
 import { onLive } from './bus';
 

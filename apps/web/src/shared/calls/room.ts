@@ -15,7 +15,8 @@ import { useSession } from '../stores/session';
 import { toast } from '../stores/ui';
 import { isQuietNow, usePrefs } from '../stores/prefs';
 import { desktopNotify } from '../lib/sounds';
-import { getIce, useCall } from './engine';
+import { getIce } from './ice';
+import { callCode, descriptionIsTrusted, signDescription } from './trust';
 
 export type RoomPhase = 'idle' | 'incoming' | 'joining' | 'active' | 'ended';
 
@@ -35,6 +36,8 @@ export interface RoomPeer {
   screen: MediaStream | null;
   media: PeerMedia;
   conn: 'connecting' | 'connected' | 'failed';
+  /** Пять картинок, одинаковых у обоих: сверяют голосом */
+  code: string;
 }
 
 interface RoomState {
@@ -124,6 +127,14 @@ const roomId = () => useRoom.getState().room?.id ?? '';
 function send(to: string, signal: RoomSignal) {
   const id = roomId();
   if (id) realtime.send({ t: 'room.signal', roomId: id, to, signal });
+}
+
+/** Описание соединения уходит только с подписью отпечатков DTLS. */
+async function describe(to: string, pc: RTCPeerConnection) {
+  const d = pc.localDescription;
+  const id = roomId();
+  if (!d || !id) return;
+  send(to, { type: d.type as 'offer' | 'answer', sdp: d.sdp, proof: await signDescription(id, to, d.sdp) });
 }
 
 function myMedia(): RoomSignal {
@@ -257,8 +268,10 @@ async function connect(userId: string, initiator: boolean): Promise<Link> {
   const s = useRoom.getState();
   const local = s.local ?? new MediaStream();
   if (initiator) {
+    // Звуковой канал есть всегда: даже без микрофона вы слышите остальных
+    link.audio = pc.addTransceiver('audio', { direction: 'sendrecv', streams: [local] }).sender;
     const audio = outgoingAudio();
-    if (audio) link.audio = pc.addTrack(audio, local);
+    if (audio) void link.audio.replaceTrack(audio);
     // Видеоканал есть всегда: камеру или сцену можно включить позже без пересогласования
     link.camera = pc.addTransceiver('video', { direction: 'sendrecv', streams: [local] }).sender;
     const video = outgoingVideo();
@@ -270,7 +283,7 @@ async function connect(userId: string, initiator: boolean): Promise<Link> {
   useRoom.setState({
     peers: {
       ...useRoom.getState().peers,
-      [userId]: { userId, stream, screen: null, media: { audio: true, video: true, screen: null, hand: false }, conn: 'connecting' },
+      [userId]: { userId, stream, screen: null, media: { audio: true, video: true, screen: null, hand: false }, conn: 'connecting', code: '' },
     },
   });
 
@@ -283,9 +296,10 @@ async function connect(userId: string, initiator: boolean): Promise<Link> {
       patchPeer(userId, () => ({ screen: src }));
       return;
     }
-    if (!peer.stream.getTracks().includes(e.track)) peer.stream.addTrack(e.track);
+    // Новый поток на каждую дорожку: браузер не сообщает о дорожках, добавленных кодом в старый поток,
+    // и звук собеседника так и не начинал играть
+    patchPeer(userId, (p) => ({ stream: new MediaStream([...p.stream.getTracks().filter((t) => t !== e.track && t.readyState === 'live'), e.track]) }));
     e.track.onunmute = () => patchPeer(userId, () => ({}));
-    patchPeer(userId, () => ({}));
   };
   pc.onicecandidate = (e) => {
     if (e.candidate) send(userId, { type: 'ice', candidate: e.candidate.candidate, sdpMid: e.candidate.sdpMid, sdpMLineIndex: e.candidate.sdpMLineIndex });
@@ -296,7 +310,7 @@ async function connect(userId: string, initiator: boolean): Promise<Link> {
     try {
       link.makingOffer = true;
       await pc.setLocalDescription();
-      if (pc.localDescription) send(userId, { type: pc.localDescription.type as 'offer', sdp: pc.localDescription.sdp });
+      await describe(userId, pc);
     } catch {
       // повторит следующее согласование
     } finally {
@@ -309,6 +323,7 @@ async function connect(userId: string, initiator: boolean): Promise<Link> {
       if (link.frozen) window.clearTimeout(link.frozen);
       link.frozen = null;
       patchPeer(userId, () => ({ conn: 'connected' }));
+      void callCode(pc.localDescription?.sdp ?? '', pc.remoteDescription?.sdp ?? '').then((code) => patchPeer(userId, () => ({ code })));
       send(userId, myMedia());
       void tune(link);
     } else if (st === 'failed' || st === 'disconnected') {
@@ -364,7 +379,21 @@ function drop(userId: string) {
   tuneAll();
 }
 
-async function onSignal(from: string, sig: RoomSignal) {
+/** Сигналы одного собеседника — строго по очереди: проверка подписи занимает время */
+const queues = new Map<string, Promise<void>>();
+function onSignal(from: string, sig: RoomSignal): Promise<void> {
+  const next = (queues.get(from) ?? Promise.resolve()).then(() => take(from, sig)).catch(() => undefined);
+  queues.set(from, next);
+  return next;
+}
+
+async function take(from: string, sig: RoomSignal) {
+  if ((sig.type === 'offer' || sig.type === 'answer') && !(await descriptionIsTrusted(roomId(), from, me(), sig.sdp, sig.proof))) {
+    const name = useRoom.getState().room?.members.find((m) => m.user.id === from)?.user.displayName ?? 'Собеседник';
+    drop(from);
+    toast({ text: `${name}: ключ звонка не подтверждён, соединение отклонено`, kind: 'error' });
+    return;
+  }
   if (sig.type === 'media') {
     const link = links.get(from);
     patchPeer(from, (p) => ({
@@ -393,7 +422,7 @@ async function onSignal(from: string, sig: RoomSignal) {
         const first = !link.ready;
         if (first) await answerWithMedia(link);
         await pc.setLocalDescription();
-        if (pc.localDescription) send(from, { type: 'answer', sdp: pc.localDescription.sdp });
+        await describe(from, pc);
         // Экран, который мы уже показываем, — следующим согласованием
         const screen = useRoom.getState().screen;
         if (first && screen) for (const t of screen.getTracks()) link.screen.push(pc.addTrack(t, screen));
@@ -427,16 +456,20 @@ async function sync(room: CallRoom) {
 
 async function getMedia(video: boolean): Promise<MediaStream> {
   try {
-    return await navigator.mediaDevices.getUserMedia({
+    const stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
       video: video ? { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' } : false,
     });
+    if (stream.getAudioTracks()[0]?.muted) toast({ text: 'Микрофон выключен в системе', kind: 'error' });
+    return stream;
   } catch {
     if (video) {
       toast({ text: 'Камера недоступна — входим со звуком', kind: 'error' });
       return getMedia(false);
     }
-    throw new Error('Нет доступа к микрофону — разрешите его в настройках браузера');
+    // Без микрофона звонок не срывается: собеседников всё равно слышно
+    toast({ text: 'Микрофон недоступен — вас не услышат', kind: 'error' });
+    return new MediaStream();
   }
 }
 
@@ -459,9 +492,8 @@ function cleanup(text: string | null) {
 }
 
 const busy = () => {
-  const call = useCall.getState().phase;
   const room = useRoom.getState().phase;
-  return (call !== 'idle' && call !== 'ended') || room === 'joining' || room === 'active';
+  return room === 'joining' || room === 'active';
 };
 
 // ─── Действия ───────────────────────────────────────────────────────────────
@@ -479,7 +511,7 @@ export async function createRoom(input: { userIds: string[]; usernames: string[]
     toast({ text: (e as Error).message, kind: 'error' });
     return false;
   }
-  useRoom.setState({ ...initial, phase: 'joining', local, cameraOff: !local.getVideoTracks().length });
+  useRoom.setState({ ...initial, phase: 'joining', local, muted: !local.getAudioTracks().length, cameraOff: !local.getVideoTracks().length });
   try {
     const room = await api.post<CallRoom>('/calls/rooms', input);
     useRoom.setState({ room, phase: 'active', startedAt: Date.now() });
@@ -507,7 +539,7 @@ export async function joinRoom(id: string, video: boolean): Promise<void> {
     toast({ text: (e as Error).message, kind: 'error' });
     return;
   }
-  useRoom.setState({ phase: 'joining', local, cameraOff: !local.getVideoTracks().length, invitedBy: null });
+  useRoom.setState({ phase: 'joining', local, muted: !local.getAudioTracks().length, cameraOff: !local.getVideoTracks().length, invitedBy: null });
   try {
     const room = await api.post<CallRoom>(`/calls/rooms/${id}/join`);
     useRoom.setState({ room, phase: 'active', startedAt: Date.now() });
@@ -539,10 +571,20 @@ export async function inviteToRoom(input: { userIds: string[]; usernames: string
   }
 }
 
-export function toggleRoomMute(): void {
+export async function toggleRoomMute(): Promise<void> {
   const s = useRoom.getState();
   const muted = !s.muted;
   if (!muted && !can('mic')) return void toast('Организатор разрешил говорить только по поднятой руке — поднимите руку');
+  if (!muted && !s.local?.getAudioTracks().length) {
+    // Вошли без микрофона — просим доступ ещё раз
+    const mic = (await getMedia(false)).getAudioTracks()[0];
+    if (!mic) return;
+    const local = new MediaStream([...(s.local?.getTracks() ?? []), mic]);
+    links.forEach((l) => void l.audio?.replaceTrack(mic));
+    useRoom.setState({ local, muted: false });
+    broadcastMedia();
+    return;
+  }
   s.local?.getAudioTracks().forEach((t) => (t.enabled = !muted));
   useRoom.setState({ muted });
   broadcastMedia();

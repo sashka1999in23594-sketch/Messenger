@@ -9,7 +9,7 @@ import { Phone, PhoneCall, PhoneIncoming, PhoneMissed, PhoneOutgoing, Plus, User
 import type { CallInfo, CallRoom } from '@omni/shared';
 import { api } from '../../shared/api/client';
 import { flatPages, useCursorList } from '../../shared/api/query';
-import { fmtDuration } from '../../shared/calls/engine';
+import { fmtDuration } from '../../shared/calls/ice';
 import { callChat, createRoom, joinRoom, useRoom } from '../../shared/calls/room';
 import { useMe } from '../../shared/stores/session';
 import { clockTime, cn, dayLabel, fullDate } from '../../shared/lib/format';

@@ -6,10 +6,10 @@
  * переделки остальных модулей.
  */
 import type { CreatePostInput, Hashtag, HistoryEntry, MediaKind, Paginated, Playlist, Post, PostKind, UserSummary } from '@omni/shared';
-import { extractHashtags, extractMentions } from '@omni/shared';
+import { extractHashtags, extractMentions, ErrorCode } from '@omni/shared';
 import type { Db } from '../../db/index.js';
 import { bool, Db as DbClass, iso, isoOrNull } from '../../db/index.js';
-import { badRequest, conflict, forbidden, notFound } from '../../lib/errors.js';
+import { badRequest, conflict, forbidden, notFound, AppError } from '../../lib/errors.js';
 import { newId } from '../../lib/ids.js';
 import type { MediaService } from '../media/media.service.js';
 import type { NotificationService } from '../notifications/notifications.service.js';
@@ -50,6 +50,8 @@ const MEDIA_RULES: Record<PostKind, { kinds: MediaKind[]; min: number; max: numb
 
 export const BASE_FROM = `FROM posts p JOIN users u ON u.id = p.author_id LEFT JOIN communities c ON c.id = p.community_id`;
 /** Вовлечённость с затуханием по времени (как в HN/Reddit): свежие и обсуждаемые — выше. */
+const REPOSTS_PER_HOUR = 10;
+
 const SCORE_SQL = `((p.like_count * 2.0 + p.comment_count * 3.0 + p.repost_count * 4.0 + p.view_count * 0.05 + 1.0)
   * (CASE WHEN EXISTS (SELECT 1 FROM follows ff WHERE ff.follower_id = :viewer AND ff.followee_id = p.author_id AND ff.status = 'accepted') THEN 1.7 ELSE 1.0 END)
   / (((:now - p.created_at) / 3600000.0 + 2.0) * ((:now - p.created_at) / 3600000.0 + 2.0)))`;
@@ -198,6 +200,9 @@ export class PostsService {
       if (exists) throw conflict('Вы уже сделали репост');
     }
     const now = Date.now();
+    // Удалённые репосты тоже считаются — иначе лимит обходится кнопкой «отменить»
+    const recent = this.db.value<number>('SELECT COUNT(*) FROM posts WHERE author_id = :u AND repost_of_id IS NOT NULL AND created_at > :since', { u: userId, since: now - 3_600_000 }) ?? 0;
+    if (recent >= REPOSTS_PER_HOUR) throw new AppError(429, ErrorCode.RateLimited, `Не больше ${REPOSTS_PER_HOUR} репостов в час`, undefined, 600);
     const id = newId(now);
     this.db.tx(() => {
       this.db.run(

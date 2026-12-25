@@ -22,7 +22,7 @@ const envSchema = z.object({
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
   /** Каталог собранного веб-клиента — если задан, сервер отдаёт его сам */
   WEB_DIST: z.string().optional(),
-  SESSION_DAYS: z.coerce.number().int().min(1).max(365).default(30),
+  SESSION_DAYS: z.coerce.number().int().min(1).max(365).default(7),
   /** Приложение Telegram (my.telegram.org → API development tools) — для подключения чатов */
   TELEGRAM_API_ID: z.coerce.number().int().optional(),
   TELEGRAM_API_HASH: z.string().optional(),
@@ -76,6 +76,8 @@ const envSchema = z.object({
   S3_PREFIX: z.string().default('spaceup'),
   /** Шифрование копий базы и файлов в хранилище ключом из APP_SECRET (on — по умолчанию) */
   S3_ENCRYPTION: z.enum(['on', 'off']).default('on'),
+  /** Задача «я не робот» на входе: в production включена всегда */
+  PROOF: z.enum(['on', 'off', '']).default(''),
   /** Только для тестов старых функций: чаты без сквозного шифрования. В остальных режимах не действует */
   E2EE: z.enum(['on', 'off']).default('on'),
   /** Как часто проверять изменения базы и отправлять копию (секунды) */
@@ -181,6 +183,7 @@ export function loadConfig(overrides: Partial<Record<keyof z.infer<typeof envSch
   return {
     env: env.NODE_ENV,
     isProd,
+    proof: env.NODE_ENV === 'production' || env.PROOF === 'on',
     /** Личные чаты и группы принимают только шифротекст. Выключить можно лишь в тестах */
     e2ee: !(env.NODE_ENV === 'test' && env.E2EE === 'off'),
     isTest: env.NODE_ENV === 'test',

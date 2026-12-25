@@ -11,6 +11,8 @@
  * завершить звонок для всех. Медиа идёт напрямую между людьми, поэтому
  * запреты на микрофон, камеру и экран выполняет приложение участника.
  */
+import type { E2eeDevice } from '@omni/shared';
+import type { E2eeService } from '../keys/e2ee.service.js';
 import {
   MAX_ROOM_MEMBERS,
   type CallRoom,
@@ -104,6 +106,7 @@ export class RoomsService {
     private readonly policy: Policy,
     private readonly hub: RealtimeHub,
     private readonly chats: ChatsService,
+    private readonly e2ee: E2eeService,
   ) {
     // Устройство участника пропало из сети — он выходит из звонка
     hub.onSessionGone((userId, sessionId) => {
@@ -198,6 +201,12 @@ export class RoomsService {
   }
 
   /** Идущий звонок, в котором пользователь состоит или куда его позвали (после перезагрузки). */
+  /** Ключи личности участника — по ним собеседник проверяет подпись шифрования звонка. */
+  devicesOf(userId: string, roomId: string, memberId: string): E2eeDevice[] {
+    if (!this.member(roomId, userId) || !this.member(roomId, memberId)) throw notFound('Звонок не найден');
+    return this.e2ee.devicesOf(memberId);
+  }
+
   current(userId: string): { room: CallRoom; state: RoomMemberState } | null {
     const m = this.db.get<MemberRow>(
       `SELECT m.* FROM call_room_members m JOIN call_rooms r ON r.id = m.room_id

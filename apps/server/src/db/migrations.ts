@@ -1314,6 +1314,12 @@ UPDATE chats SET e2ee = 1 WHERE type IN ('direct', 'group', 'saved')
 ALTER TABLE sessions ADD COLUMN prev_token_hash TEXT;
 ALTER TABLE sessions ADD COLUMN rotated_at INTEGER;
 ALTER TABLE sessions ADD COLUMN fingerprint TEXT;
+CREATE TABLE proof_spent (
+  id       TEXT PRIMARY KEY,
+  ip       TEXT NOT NULL,
+  spent_at INTEGER NOT NULL
+) WITHOUT ROWID;
+CREATE INDEX proof_spent_ip ON proof_spent(ip, spent_at);
 CREATE INDEX sessions_prev_token ON sessions(prev_token_hash) WHERE prev_token_hash IS NOT NULL;
 `,
   },

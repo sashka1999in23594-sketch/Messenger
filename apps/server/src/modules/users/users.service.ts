@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import type {
   EmailPrefs,
   Me,
@@ -8,7 +9,7 @@ import type {
   UserProfile,
   UserSummary,
 } from '@omni/shared';
-import { SYSTEM_USER_ID } from '@omni/shared';
+import { SYSTEM_USER_ID, LIMITS } from '@omni/shared';
 import type { Db } from '../../db/index.js';
 import { bool, iso, isoOrNull } from '../../db/index.js';
 import { badRequest, blocked, conflict, notFound } from '../../lib/errors.js';
@@ -495,6 +496,20 @@ export class UsersService {
     const ids = this.db.all<{ id: string }>(sql, { u: userId }).map((r) => r.id);
     const map = this.repo.summaries(ids);
     return ids.map((id) => map.get(id)!).filter(Boolean);
+  }
+
+  /** Свободное имя: если занято — добавляет случайные цифры, пока не найдётся свободное. */
+  freeUsername(wanted: string, exceptId?: string): string {
+    for (let i = 0, name = wanted; i < 40; i++) {
+      try {
+        this.assertUsernameFree(name, exceptId);
+        return name;
+      } catch {
+        const tail = String(randomInt(10, 10 ** Math.min(2 + Math.floor(i / 8), 6)));
+        name = `${wanted.slice(0, LIMITS.usernameMax - tail.length)}${tail}`;
+      }
+    }
+    throw conflict('Это имя уже занято', { username: 'Это имя уже занято' });
   }
 
   assertUsernameFree(username: string, exceptId?: string): void {

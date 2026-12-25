@@ -996,6 +996,18 @@ function EndButton({ big }: { big?: boolean }) {
   );
 }
 
+/** Пять картинок, одинаковых у обоих: назвали вслух, совпало — между вами никого нет. */
+function CallCode() {
+  const codes = useRoom((s) => Object.values(s.peers).map((p) => p.code).join('|'));
+  const list = codes.split('|').filter(Boolean);
+  if (list.length !== 1) return null;
+  return (
+    <span className="room-code" data-call-code title="Сравните картинки с собеседником: одинаковые — звонок никто не слушает">
+      {list[0]}
+    </span>
+  );
+}
+
 // ─── Окно на компьютере ─────────────────────────────────────────────────────
 
 interface Rect {
@@ -1076,6 +1088,7 @@ function RoomWindow() {
           {live && <span className="room-win__live">В эфире</span>}
         </span>
         <span className="room-win__timer">{phase === 'joining' ? 'Подключение…' : startedAt ? fmt((Date.now() - startedAt) / 1000) : ''}</span>
+        <CallCode />
         <span className="room-win__tools">
           <span className="room-win__anchor">
             <button type="button" className={cn('room-icon', menu === 'layout' && 'is-on')} onClick={() => setMenu(menu === 'layout' ? null : 'layout')} aria-label="Раскладка" title="Раскладка">
@@ -1140,7 +1153,7 @@ function RoomWindow() {
               <Ctrl label="Камера" onClick={() => void toggleRoomCamera()} off={cameraOff} locked={camLocked}>
                 {cameraOff ? <VideoOff size={20} /> : <Video size={20} />}
               </Ctrl>
-              <Ctrl label="Микрофон" onClick={toggleRoomMute} off={muted} locked={micLocked}>
+              <Ctrl label="Микрофон" onClick={() => void toggleRoomMute()} off={muted} locked={micLocked}>
                 {muted ? <MicOff size={20} /> : <Mic size={20} />}
               </Ctrl>
               <Ctrl label={screen ? 'Остановить' : 'Экран'} onClick={() => void toggleScreen()} on={!!screen} locked={screenLocked}>
@@ -1227,6 +1240,7 @@ function RoomMobile() {
           <Users size={20} />
         </button>
       </header>
+      <CallCode />
       <div className="room-mobile__stage">
         <Stage layout={pinned ? 'side' : 'grid2'} pinned={pinned} setPinned={setPinned} mobile />
       </div>
@@ -1237,7 +1251,7 @@ function RoomMobile() {
         <Ctrl label="Камера" onClick={() => void toggleRoomCamera()} off={cameraOff} locked={cameraOff && !can('camera', room)}>
           {cameraOff ? <VideoOff size={22} /> : <Video size={22} />}
         </Ctrl>
-        <Ctrl label="Микрофон" onClick={toggleRoomMute} off={muted} locked={muted && !can('mic', room)}>
+        <Ctrl label="Микрофон" onClick={() => void toggleRoomMute()} off={muted} locked={muted && !can('mic', room)}>
           {muted ? <MicOff size={22} /> : <Mic size={22} />}
         </Ctrl>
         <Ctrl label="Рука" onClick={() => void toggleHand()} on={hand}>
@@ -1316,7 +1330,7 @@ function Pill() {
         </span>
         <Maximize2 size={15} />
       </button>
-      <button type="button" className={cn('room-icon', muted && 'is-off')} onClick={toggleRoomMute} aria-label={muted ? 'Включить микрофон' : 'Выключить микрофон'}>
+      <button type="button" className={cn('room-icon', muted && 'is-off')} onClick={() => void toggleRoomMute()} aria-label={muted ? 'Включить микрофон' : 'Выключить микрофон'}>
         {muted ? <MicOff size={17} /> : <Mic size={17} />}
       </button>
       <button type="button" className="room-icon room-icon--hang" onClick={() => void leaveRoom()} aria-label="Выйти из звонка">

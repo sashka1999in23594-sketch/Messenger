@@ -6,7 +6,7 @@
 import { create } from 'zustand';
 import type { CallSignal, LiveStream, MediaItem, Post } from '@omni/shared';
 import { api, uploadFile } from '../../shared/api/client';
-import { getIce } from '../../shared/calls/engine';
+import { getIce } from '../../shared/calls/ice';
 import { realtime } from '../../shared/realtime/socket';
 import { toast } from '../../shared/stores/ui';
 import { onLive } from './bus';

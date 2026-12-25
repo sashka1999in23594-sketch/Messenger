@@ -61,10 +61,20 @@ export function createServices(db: Db, config: Config, hub: RealtimeHub, storage
   const mail = new MailService(config);
   setMailOrigin(config.publicOrigin);
   const emailCodes = new EmailCodes(db, config.secret);
-  const auth = new AuthService(db, config.secret, usersRepo, users, sessions, securityLog, notifications, hub, mail, emailCodes, config.publicOrigin);
+  const e2ee = new E2eeService(db, securityLog);
+  const auth = new AuthService(db, config.secret, usersRepo, users, sessions, securityLog, notifications, hub, mail, emailCodes, config.publicOrigin, config.e2ee ? e2ee : null);
+  sessions.onReuse = (userId, ip) => {
+    securityLog.record(userId, 'session_reuse', { ip, userAgent: '', deviceName: '', deviceId: '' });
+    notifications.notify({
+      userId,
+      type: 'security',
+      entityType: 'session',
+      link: '/settings/security/sessions',
+      preview: 'Старый ключ сеанса использован повторно — сеанс закрыт. Если это были не вы, смените пароль.',
+    });
+  };
   const polls = new PollsRepo(db, usersRepo);
   const callsRepo = new CallsRepo(db, usersRepo);
-  const e2ee = new E2eeService(db, securityLog);
   const messagesRepo = new MessagesRepo(db, usersRepo, media, polls, callsRepo, e2ee);
   const chats = new ChatsService(db, usersRepo, messagesRepo, policy, media, hub, notifications, keys, polls, e2ee, config.e2ee);
   // Служебный чат Sunnet, пошаговый вход и регистрация, дни рождения
@@ -78,7 +88,7 @@ export function createServices(db: Db, config: Config, hub: RealtimeHub, storage
   const invites = new InvitesService(db, chats, usersRepo, media, config.publicOrigin);
   const scheduled = new ScheduledService(db, chats, media, e2ee);
   const calls = new CallsService(db, callsRepo, chats, usersRepo, policy, hub);
-  const rooms = new RoomsService(db, usersRepo, policy, hub, chats);
+  const rooms = new RoomsService(db, usersRepo, policy, hub, chats, e2ee);
   const posts = new PostsService(db, usersRepo, policy, media, notifications);
   const comments = new CommentsService(db, usersRepo, policy, posts, notifications);
   const drafts = new DraftsService(db, media, posts);

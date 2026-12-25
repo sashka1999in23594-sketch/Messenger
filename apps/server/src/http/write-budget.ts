@@ -9,6 +9,8 @@ const EXEMPT = new Set([
   '/api/v1/bridge/whatsapp/webhook',
   '/api/v1/connect/heartbeat',
   '/api/v1/studio/payments/yookassa',
+  // Передача истории на своё новое устройство: пачками, со своим лимитом
+  '/api/v1/e2ee/history',
 ]);
 
 /** A durable short request history. IP and device identifiers are stored only as keyed digests. */

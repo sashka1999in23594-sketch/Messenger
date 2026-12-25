@@ -8,6 +8,13 @@ import type { AppNotification, CallInfo, CallRoom, Counters, ID, LiveChatMessage
 /** Что делает собеседник: печатает, записывает голосовое или кружок. */
 export type ChatActivity = 'typing' | 'voice' | 'round';
 
+/** Подпись описания соединения: сервер не может подставить свой ключ шифрования звонка */
+export interface CallProof {
+  deviceId: string;
+  signature: string;
+  at: number;
+}
+
 /** Сигнализация WebRTC: описание сеанса или ICE-кандидат. */
 export type CallSignal =
   | { type: 'offer' | 'answer'; sdp: string }
@@ -20,7 +27,8 @@ export type CallSignal =
  * поднята ли рука.
  */
 export type RoomSignal =
-  | { type: 'offer' | 'answer'; sdp: string }
+  /** proof — подпись отпечатков DTLS из этого описания ключом личности устройства */
+  | { type: 'offer' | 'answer'; sdp: string; proof?: CallProof }
   | { type: 'ice'; candidate: string; sdpMid: string | null; sdpMLineIndex: number | null }
   | { type: 'media'; audio: boolean; video: boolean; screen: string | null; hand: boolean };
 

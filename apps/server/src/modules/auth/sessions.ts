@@ -20,6 +20,10 @@ interface SessionRow {
   expires_at: number;
   revoked_at: number | null;
   device_id: string | null;
+  token_hash: string;
+  prev_token_hash: string | null;
+  rotated_at: number | null;
+  fingerprint: string | null;
 }
 
 export interface ResolvedSession {
@@ -31,8 +35,13 @@ export interface ResolvedSession {
 
 /** Как часто обновлять last_seen (чтобы не писать в базу на каждый запрос). */
 const TOUCH_INTERVAL_MS = 60_000;
+/** Сколько прежний токен ещё принимается после смены: запросы, ушедшие одновременно с ней */
+const PREV_GRACE_MS = 60_000;
 
 export class SessionService {
+  /** Повторное использование старого токена: сообщить владельцу */
+  onReuse: ((userId: string, ip: string) => void) | null = null;
+
   constructor(
     private readonly db: Db,
     private readonly ttlMs: number,
@@ -89,14 +98,26 @@ export class SessionService {
   /** Проверяет токен; продлевает сеанс (скользящее окно). */
   resolve(token: string, ip: string, deviceId: string): ResolvedSession | null {
     if (!token || token.length > 256) return null;
+    const hash = sha256(token);
     const row = this.db.get<SessionRow & { role: ResolvedSession['role']; deleted_at: number | null; blocked_until: number | null }>(
       `SELECT s.*, u.role, u.deleted_at, u.blocked_until FROM sessions s JOIN users u ON u.id = s.user_id
-       WHERE s.token_hash = :hash`,
-      { hash: sha256(token) },
+       WHERE s.token_hash = :hash OR s.prev_token_hash = :hash`,
+      { hash },
     );
     const now = Date.now();
     if (!row || (row.device_id && row.device_id !== deviceId)) return null;
     if (row.revoked_at || row.expires_at < now || row.deleted_at) return null;
+    if (row.token_hash !== hash) {
+      // Прежний токен после смены: rotated_at стоит — новый уже в деле, значит этот украден или скопирован
+      if (row.rotated_at && now - row.rotated_at > PREV_GRACE_MS) {
+        this.db.run('UPDATE sessions SET revoked_at = :now WHERE id = :id', { now, id: row.id });
+        this.onReuse?.(row.user_id, ip);
+        return null;
+      }
+    } else if (row.prev_token_hash && !row.rotated_at) {
+      // Новый токен впервые дошёл до браузера — с этого момента прежний доживает последнюю минуту
+      this.db.run('UPDATE sessions SET rotated_at = :now WHERE id = :id', { now, id: row.id });
+    }
     // Заблокирован администратором — сеанс не действует, пока блокировка не истечёт
     if (row.blocked_until && row.blocked_until > now) return null;
     if (now - row.last_seen_at > TOUCH_INTERVAL_MS) {
@@ -113,13 +134,32 @@ export class SessionService {
     return { sessionId: row.id, userId: row.user_id, role: row.role, expiresAt: row.expires_at };
   }
 
-  rotate(sessionId: string, token: string): string | null {
+  /**
+   * Меняет токен сеанса (клиент делает это каждые 15 минут). mark — отпечаток среды из четырёх частей:
+   * если совпадает меньше двух, cookie оказалась на другом компьютере — сеанс закрывается.
+   */
+  rotate(sessionId: string, token: string, mark = ''): string | 'foreign' | null {
+    const now = Date.now();
+    const row = this.db.get<SessionRow>('SELECT * FROM sessions WHERE id = :id AND revoked_at IS NULL AND expires_at > :now', { id: sessionId, now });
+    const hash = sha256(token);
+    if (!row || (row.token_hash !== hash && (row.prev_token_hash !== hash || row.rotated_at))) return null;
+    const valid = /^([0-9a-f]{10}\.){3}[0-9a-f]{10}$/.test(mark);
+    if (valid && row.fingerprint) {
+      const now4 = mark.split('.');
+      const same = row.fingerprint.split('.').filter((p, i) => p === now4[i]).length;
+      if (same < 2) {
+        this.revoke(row.user_id, row.id);
+        return 'foreign';
+      }
+    }
     const replacement = randomToken(32);
-    const rotated = this.db.run(
-      'UPDATE sessions SET token_hash = :replacement WHERE id = :id AND token_hash = :token AND revoked_at IS NULL AND expires_at > :now',
-      { id: sessionId, token: sha256(token), replacement: sha256(replacement), now: Date.now() },
-    );
-    return rotated.changes ? replacement : null;
+    this.db.run('UPDATE sessions SET prev_token_hash = :prev, token_hash = :next, rotated_at = NULL, fingerprint = coalesce(:mark, fingerprint) WHERE id = :id', {
+      prev: hash,
+      next: sha256(replacement),
+      mark: valid ? mark : null,
+      id: sessionId,
+    });
+    return replacement;
   }
 
   list(userId: string, currentId: string): SessionInfo[] {

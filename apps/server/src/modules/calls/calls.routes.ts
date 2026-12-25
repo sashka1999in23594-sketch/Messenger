@@ -45,6 +45,9 @@ export async function callsRoutes(app: FastifyInstance): Promise<void> {
     return reply.status(201).send(rooms.create(auth.userId, auth.sessionId, parse(createRoomSchema, req.body)));
   });
   app.get<P>('/calls/rooms/:id', async (req) => rooms.get(requireAuth(req).userId, req.params.id));
+  app.get<{ Params: { id: string; userId: string } }>('/calls/rooms/:id/devices/:userId', async (req) => ({
+    items: rooms.devicesOf(requireAuth(req).userId, req.params.id, req.params.userId),
+  }));
   app.post<P>('/calls/rooms/:id/join', { config: callLimit }, async (req) => {
     const auth = requireAuth(req);
     return rooms.join(auth.userId, auth.sessionId, req.params.id);

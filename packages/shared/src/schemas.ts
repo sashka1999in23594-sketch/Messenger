@@ -327,7 +327,12 @@ export const updateProfileSchema = z
   })
   .partial();
 
-export const changeUsernameSchema = z.object({ username, password: z.string().min(1).max(LIMITS.passwordMax) });
+export const changeUsernameSchema = z.object({
+  username,
+  password: z.string().min(1).max(LIMITS.passwordMax),
+  /** Подпись смены имени ключом личности устройства */
+  proof: z.object({ deviceId: z.string().max(64), signature: z.string().max(128), at: z.number().int() }).optional(),
+});
 
 export const privacySettingsSchema = z
   .object({
