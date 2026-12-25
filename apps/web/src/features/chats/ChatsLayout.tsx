@@ -73,7 +73,7 @@ export function ChatsLayout({ variant = 'chats' }: { variant?: 'chats' | 'channe
           if (target) navigate(target);
         }} />
         <section className="chats__detail">
-          {detailId && <ChatWallpaper chatId={detailId} />}
+          {detailId && <ChatWallpaper chatId={detailId} plain={channels} />}
           {detailId ? <ChatView key={detailId} chatIdOverride={detailId} onOpened={record} onForgotten={forget} /> : <Outlet />}
         </section>
         {infoOpen && detailId && <ChatInfo chatId={detailId} onClose={() => setInfo(false)} />}

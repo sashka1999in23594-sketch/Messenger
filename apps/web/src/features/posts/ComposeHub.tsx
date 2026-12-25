@@ -59,13 +59,14 @@ export function ComposeHub({ onClose, storyFiles }: { onClose: () => void; story
         <header className="publish-hub__header">
           <span className="publish-hub__mark"><Plus size={18} /></span>
           <strong>Новая публикация</strong>
-          <span className="publish-hub__section">{label}</span>
+          <span className="publish-hub__section">— {label}</span>
           <button type="button" className="publish-hub__close" onClick={() => void close()} aria-label="Закрыть редактор">
             <X size={20} />
           </button>
         </header>
         <div className="publish-hub__body">
           <nav className="publish-hub__nav" aria-label="Публикации">
+            <span className="publish-hub__label">Что публикуем</span>
             {TABS.map(({ id, label: title, icon: Icon }) => (
               <button key={id} type="button" className={cn('publish-hub__tab', tab === id && 'is-active')} aria-current={tab === id ? 'true' : undefined} onClick={() => choose(id)}>
                 <Icon size={17} /> {title}

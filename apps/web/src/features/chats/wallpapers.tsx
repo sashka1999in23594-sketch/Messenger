@@ -22,8 +22,10 @@ export function useWallpaper(chatId?: string | null): Wallpaper {
   return usePrefs((s) => (chatId && s.chatWallpapers?.[chatId]) || s.wallpaper || 'doodles');
 }
 
-export function ChatWallpaper({ chatId }: { chatId?: string | null }) {
-  return <div className="chat-wallpaper" data-wp={useWallpaper(chatId)} aria-hidden />;
+/** В канале обоев нет: там журнал на чистом листе. */
+export function ChatWallpaper({ chatId, plain }: { chatId?: string | null; plain?: boolean }) {
+  const own = useWallpaper(chatId);
+  return <div className="chat-wallpaper" data-wp={plain ? 'plain' : own} aria-hidden />;
 }
 
 function Preview({ id }: { id: Wallpaper }) {

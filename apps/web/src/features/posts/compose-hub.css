@@ -303,3 +303,94 @@
     flex-wrap: wrap;
   }
 }
+
+/* ─── Окно публикации: разделы слева, карточка справа ─── */
+.publish-hub__label {
+  padding: 2px 12px 8px;
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.publish-hub__tab {
+  padding: 11px 12px;
+  border-radius: 14px;
+  transition: background 200ms var(--ease);
+}
+.publish-hub__tab:nth-child(5) {
+  margin-top: 0;
+}
+.publish-hub__tab:nth-child(6) {
+  margin-top: 14px;
+}
+.publish-hub__tab.is-active {
+  background: color-mix(in oklab, var(--accent) 14%, transparent);
+  color: var(--accent-fg);
+  box-shadow: none;
+}
+.publish-hub__mark {
+  background: var(--accent);
+  color: #fff;
+}
+.publish-hub .cmp--card {
+  max-width: 720px;
+  border: 0;
+  border-radius: 24px;
+  box-shadow: 0 12px 40px -18px rgba(20, 50, 110, 0.28);
+}
+.publish-hub .cmp__main {
+  padding: 22px 22px 8px;
+}
+.publish-hub .cmp__aside::after {
+  display: none;
+}
+.publish-hub .cmp textarea {
+  min-height: 96px;
+  font-size: var(--fs-lg);
+  line-height: 1.5;
+}
+.cmp__who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.publish-hub .cmp__files {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 10px;
+  overflow: visible;
+}
+.publish-hub .cmp__file {
+  width: auto;
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 18px;
+  animation: maker-pop 350ms var(--ease-bounce) both;
+}
+.cmp__more {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 6px;
+  min-width: 110px;
+  aspect-ratio: 1;
+  border: 1.5px dashed color-mix(in oklab, var(--accent) 45%, transparent);
+  border-radius: 18px;
+  color: var(--accent-fg);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  transition: background 200ms var(--ease);
+}
+.cmp__more:hover {
+  background: color-mix(in oklab, var(--accent) 9%, transparent);
+}
+.cmp__comments {
+  gap: 10px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+.publish-hub .cmp__foot {
+  padding: 14px 22px 18px;
+}

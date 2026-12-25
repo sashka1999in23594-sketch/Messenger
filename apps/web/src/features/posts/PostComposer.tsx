@@ -9,7 +9,7 @@ import { uploadAny } from '../../shared/lib/media';
 import { useMe } from '../../shared/stores/session';
 import { toast } from '../../shared/stores/ui';
 import { cn } from '../../shared/lib/format';
-import { Avatar, Button, confirm, ScheduleDialog } from '../../shared/ui';
+import { Avatar, Button, confirm, ScheduleDialog, Switch } from '../../shared/ui';
 import { Sheet, useOptions } from '../misc/kit';
 import { PostEmbed } from './PostCard';
 
@@ -204,7 +204,16 @@ export function PostComposer({
             <Avatar src={me.avatarUrl} name={me.displayName} id={me.id} size={40} />
           </div>
           <div className="cmp__content">
-            <b className="cmp__name">{me.displayName}</b>
+            <span className="cmp__who">
+              <b className="cmp__name">{me.displayName}</b>
+              {!communityId && (
+                <button type="button" className="cmp__vis" onClick={(e) => visMenu.open(e)} aria-label="Кто видит">
+                  {VIS[visibility].icon}
+                  {VIS[visibility].label}
+                  <ChevronDown size={14} />
+                </button>
+              )}
+            </span>
             <textarea
               ref={area}
               value={text}
@@ -232,6 +241,12 @@ export function PostComposer({
                     </button>
                   </div>
                 ))}
+                {files.length < 4 && (
+                  <button type="button" className="cmp__more" onClick={() => fileInput.current?.click()}>
+                    <ImagePlus size={22} />
+                    Ещё
+                  </button>
+                )}
               </div>
             )}
             {quoteOf && <PostEmbed post={quoteOf} />}
@@ -262,23 +277,14 @@ export function PostComposer({
         </div>
       </div>
       <div className="cmp__foot">
-        {!communityId ? (
-          <button type="button" className="cmp__vis" onClick={(e) => visMenu.open(e)} aria-label="Кто видит">
-            {VIS[visibility].icon}
-            {VIS[visibility].label}
-            <ChevronDown size={14} />
-          </button>
-        ) : (
-          <span />
-        )}
         {!quoteOf && (
-          <label className="cmp__comments">
-            <input type="checkbox" checked={!commentsDisabled} onChange={(e) => setCommentsDisabled(!e.target.checked)} />
+          <span className="cmp__comments">
+            <Switch checked={!commentsDisabled} onChange={(on) => setCommentsDisabled(!on)} label="Комментарии" />
             Комментарии
-          </label>
+          </span>
         )}
         <span className="grow" />
-        {(variant === 'card' || left < 200) && <span className={cn('cmp__counter', left < 100 && 'cmp__counter--warn', left < 0 && 'cmp__counter--over')}>{left}</span>}
+        {(variant === 'card' || left < 200) && <span className={cn('cmp__counter', left < 100 && 'cmp__counter--warn', left < 0 && 'cmp__counter--over')}>{text.length}/{LIMITS.postMax}</span>}
         {variant === 'card' && publishButton}
       </div>
       {visMenu.element}
