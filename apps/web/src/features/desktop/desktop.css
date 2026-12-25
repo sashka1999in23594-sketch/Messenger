@@ -999,7 +999,7 @@ body:has(.desk:not(.desk--wp-aurora)) .aurora {
     grid-template-columns: minmax(270px, 320px) minmax(0, 1fr);
   }
 }
-@container desk-win (max-width: 640px) {
+@container desk-win (max-width: 699px) {
   .chats,
   .chats--info {
     grid-template-columns: minmax(0, 1fr);

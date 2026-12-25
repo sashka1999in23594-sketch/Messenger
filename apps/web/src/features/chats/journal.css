@@ -1,0 +1,341 @@
+/* ─── Канал-журнал ─── */
+.avatar--cover,
+.avatar--cover > * {
+  border-radius: 26%;
+}
+.journal-cover {
+  --c1: hsl(var(--cover-hue) 72% 46%);
+  --c2: hsl(calc(var(--cover-hue) + 42) 78% 62%);
+  position: relative;
+  display: grid;
+  align-items: end;
+  min-height: 260px;
+  margin: 0 0 var(--space-8);
+  padding: var(--space-8);
+  border-radius: 28px;
+  overflow: hidden;
+  isolation: isolate;
+  color: #fff;
+  background:
+    radial-gradient(90% 120% at 100% 0%, var(--c2), transparent 62%),
+    linear-gradient(160deg, var(--c1), hsl(calc(var(--cover-hue) - 24) 60% 24%));
+}
+.journal-cover__art {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 auto;
+  width: 58%;
+  height: 100%;
+  object-fit: cover;
+  mask-image: linear-gradient(90deg, transparent, #000 65%);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 65%);
+}
+.journal-cover__title {
+  margin: 0;
+  max-width: 14ch;
+  font-family: var(--font-display);
+  font-size: clamp(1.7rem, 7cqi, 3.6rem);
+  font-weight: 700;
+  line-height: 1.04;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.journal-cover__title span {
+  display: inline-block;
+  white-space: pre;
+  animation: journal-word 520ms var(--ease-smooth-out) both;
+}
+@keyframes journal-word {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+    filter: blur(10px);
+  }
+}
+.journal-cover__lead {
+  max-width: 46ch;
+  margin: 14px 0 0;
+  font-size: var(--fs-md);
+  line-height: 1.5;
+  opacity: 0.92;
+}
+.journal-cover__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  margin-top: 20px;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  opacity: 0.92;
+}
+
+/* Выпуск: число на полях, крупный заголовок, снимок во всю ширину */
+.journal .messages__inner {
+  max-width: 860px;
+  padding-top: var(--space-4);
+}
+.journal .day-sep,
+.journal .unread-sep {
+  display: none;
+}
+.journal .msg--post {
+  margin: 0 0 var(--space-8);
+}
+.journal .msg__content {
+  width: 100%;
+  align-items: flex-start;
+}
+.journal .bubble--post {
+  position: relative;
+  width: 100%;
+  max-width: none;
+  padding: 0 0 0 84px;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.issue-date {
+  position: absolute;
+  left: 0;
+  top: 2px;
+  width: 64px;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  line-height: 1.2;
+}
+.issue-date b {
+  display: block;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 34px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.05em;
+}
+.issue__headline {
+  margin: 0 0 10px;
+  font-family: var(--font-display);
+  font-size: clamp(1.2rem, 3.6cqi, 1.75rem);
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.journal .bubble--post .bubble__text {
+  display: block;
+  max-width: 64ch;
+  margin: 0;
+  font-size: calc(16px * var(--msg-scale, 1));
+  line-height: 1.62;
+}
+.journal .bubble--post .media-grid {
+  width: 100%;
+  max-width: none;
+  margin: 0 0 18px;
+  border-radius: 22px;
+  overflow: hidden;
+}
+.journal .post-foot {
+  margin-top: 14px;
+  padding: 0;
+}
+.journal .post-comments {
+  width: auto;
+  margin: 10px 0 0;
+  padding: 9px 14px;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: color-mix(in oklab, var(--text) 6%, transparent);
+  transition: background 200ms var(--ease);
+}
+.journal .post-comments:hover {
+  background: color-mix(in oklab, var(--accent) 14%, transparent);
+}
+/* В широком окне снимок и текст встают рядом, через один меняясь местами */
+@container chats (min-width: 1180px) {
+  .journal .messages__inner {
+    max-width: 1040px;
+  }
+}
+@container chats (max-width: 699px) {
+  .journal-cover {
+    min-height: 210px;
+    margin-inline: 0;
+    padding: var(--space-6) var(--space-5);
+    border-radius: 24px;
+  }
+  .journal .bubble--post {
+    padding: 0;
+  }
+  .issue-date {
+    position: static;
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    width: auto;
+    margin-bottom: 8px;
+  }
+  .issue-date b {
+    font-size: 24px;
+  }
+}
+
+/* ─── Новый чат, группа, канал ─── */
+.maker {
+  display: grid;
+  gap: var(--space-6);
+  width: min(100%, 940px);
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-5) var(--space-10);
+}
+.maker h1 {
+  margin: 0 0 var(--space-5);
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 5cqi, 2.2rem);
+  letter-spacing: -0.03em;
+}
+.maker__form {
+  display: grid;
+  gap: var(--space-4);
+  align-content: start;
+  min-width: 0;
+}
+.maker__title {
+  width: 100%;
+  padding: 0 0 10px;
+  border: 0;
+  border-bottom: 2px solid var(--border-strong, var(--border));
+  border-radius: 0;
+  background: none;
+  color: var(--text);
+  font-size: clamp(1.15rem, 3.4cqi, 1.5rem);
+  font-weight: 650;
+  outline: none;
+  transition: border-color 200ms var(--ease);
+}
+.maker__title:focus {
+  border-color: var(--accent);
+}
+.maker__title::placeholder {
+  color: var(--text-3);
+  font-weight: 500;
+}
+.maker__error {
+  color: var(--danger);
+  font-size: var(--fs-sm);
+}
+.maker .journal-cover {
+  min-height: 300px;
+  margin: 0;
+}
+@container chats (min-width: 900px) {
+  .maker--split {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+    align-items: start;
+  }
+  .maker--split > h1 {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+}
+.circle-preview {
+  position: relative;
+  display: grid;
+  place-items: center;
+  gap: 18px;
+  min-height: 300px;
+  padding: var(--space-6);
+  border-radius: 28px;
+  text-align: center;
+  background:
+    radial-gradient(70% 90% at 15% 0%, color-mix(in oklab, var(--accent) 26%, transparent), transparent 70%),
+    radial-gradient(70% 90% at 100% 100%, color-mix(in oklab, var(--accent-2) 24%, transparent), transparent 70%),
+    color-mix(in oklab, var(--text) 3%, transparent);
+}
+.circle-preview__faces {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 330px;
+}
+.circle-preview__faces .avatar {
+  margin: -6px -7px;
+  box-shadow: 0 0 0 4px var(--panel-solid);
+  border-radius: 50%;
+  animation: maker-pop 420ms var(--ease-bounce) both;
+}
+@keyframes maker-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+.circle-preview strong {
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+
+/* ─── Пустой чат: кот машет, нажатие отправляет «Привет» ─── */
+.chat-greeting__cat {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.chat-greeting__cat img {
+  width: clamp(190px, 38cqi, 280px);
+  height: auto;
+  transform-origin: 50% 90%;
+  animation: cat-wave 1.5s ease-in-out infinite alternate;
+}
+.chat-greeting__cat:active img {
+  scale: 0.95;
+}
+.chat-greeting--sent .chat-greeting__cat img {
+  animation: cat-fly 620ms var(--ease-smooth-out) forwards;
+}
+@keyframes cat-wave {
+  from { transform: rotate(-10deg); }
+  to { transform: rotate(10deg); }
+}
+@keyframes cat-fly {
+  to {
+    opacity: 0;
+    transform: translate(38%, 46%) scale(0.18) rotate(18deg);
+  }
+}
+.locked-run {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  align-self: center;
+  max-width: 420px;
+  margin: 10px auto;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: var(--glass-bg);
+  border: 1px solid var(--glass-line);
+  font-size: var(--fs-sm);
+  line-height: 1.4;
+}
+.locked-run svg {
+  flex: 0 0 auto;
+  color: var(--accent-fg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .journal-cover__title span,
+  .chat-greeting__cat img,
+  .circle-preview__faces .avatar {
+    animation: none;
+  }
+}

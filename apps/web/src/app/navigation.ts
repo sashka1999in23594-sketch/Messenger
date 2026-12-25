@@ -294,20 +294,6 @@ export const sections: NavSection[] = [
     ],
   },
   {
-    id: 'studio',
-    hidden: true,
-    label: 'Студия',
-    short: 'Студия',
-    icon: Wand2,
-    path: '/studio',
-    description: 'Создавайте свои приложения и публикуйте их',
-    children: [
-      { id: 'studio.home', label: 'Мои проекты', icon: Wand2, path: '/studio', keywords: ['создать приложение', 'проект', 'разработка'] },
-      { id: 'studio.academy', label: 'Академия', icon: GraduationCap, path: '/studio/academy', keywords: ['обучение', 'уроки', 'программирование', 'javascript'] },
-      { id: 'studio.docs', label: 'Документация API', icon: FileCode, path: '/studio/docs', keywords: ['api', 'sunnet', 'скрипты'] },
-    ],
-  },
-  {
     id: 'cloud',
     label: 'Рабочий стол',
     short: 'Стол',
@@ -413,7 +399,6 @@ export const sections: NavSection[] = [
           { id: 'profile.content.photos', label: 'Фото', icon: Image, path: '/profile/photos' },
           { id: 'profile.content.videos', label: 'Видео', icon: SquarePlay, path: '/profile/videos' },
           { id: 'profile.content.shorts', label: 'Reels', icon: Clapperboard, path: '/profile/shorts' },
-          { id: 'profile.content.likes', label: 'Лайки', icon: Heart, path: '/profile/likes' },
         ],
       },
       { id: 'profile.followers', label: 'Подписчики', icon: Users, path: '/contacts/followers' },

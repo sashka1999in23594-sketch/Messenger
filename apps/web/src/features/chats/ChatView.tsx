@@ -364,7 +364,7 @@ export function ChatView({ chatIdOverride, onOpened, onForgotten }: {
   const subtitle = typingOthers.length
     ? activityLabel(typingOthers[0]!.activity, chat.type === 'group' ? typingOthers.map((t) => t.name.split(' ')[0]).join(', ') : undefined)
     : chat.system
-      ? 'Служебный чат: коды входа и новости'
+      ? 'Служебный чат'
       : chat.type === 'direct' || chat.type === 'secret'
         ? chat.peer
           ? presence
@@ -372,8 +372,12 @@ export function ChatView({ chatIdOverride, onOpened, onForgotten }: {
             : 'был(а) недавно'
           : ''
         : chat.type === 'saved'
-          ? 'Заметки, файлы и ссылки для себя'
-          : members(chat.memberCount, chat.type === 'channel' ? 'channel' : 'group');
+          ? ''
+          : chat.type === 'channel'
+            ? chat.handle
+              ? `@${chat.handle}`
+              : ''
+            : members(chat.memberCount, 'group');
   const muted = !!chat.mutedUntil;
   const isMember = !!chat.role;
   const isAdmin = chat.role === 'owner' || chat.role === 'admin';
@@ -467,7 +471,6 @@ export function ChatView({ chatIdOverride, onOpened, onForgotten }: {
             <span className="chat-header__text">
               <span className="chat-header__title">
                 {chat.type === 'secret' && <Lock size={14} style={{ color: 'var(--success)' }} />}
-                {chat.type === 'channel' && <Megaphone size={14} className="faint" />}
                 <span className="ellipsis">{chat.title}</span>
                 {(chat.peer?.verified || chat.system) && <Verified size={15} />}
                 {muted && <BellOff size={13} className="faint" />}
@@ -555,10 +558,7 @@ export function ChatView({ chatIdOverride, onOpened, onForgotten }: {
         ) : msgsQ.isError ? (
           <ErrorState error={msgsQ.error} onRetry={() => void msgsQ.refetch()} />
         ) : chat.type === 'direct' && !chat.system && messages.length === 0 ? (
-          <div className="chat-greeting">
-            <img src="/illustrations/chat-greeting.webp" width={164} height={164} alt="" />
-            <h2>Сообщений пока нет</h2>
-          </div>
+          <Greeting onSend={() => void send({ text: 'Привет', mediaIds: [], media: [], replyTo: null })} />
         ) : (
           <MessageList
             selection={selecting ? new Set(selected.keys()) : undefined}
@@ -615,7 +615,7 @@ export function ChatView({ chatIdOverride, onOpened, onForgotten }: {
           <div className="composer__readonly">
             {!isMember ? (
               <Button pill loading={join.isPending} onClick={() => join.mutate()}>
-                {chat.canReclaim ? 'Вернуться' : chat.type === 'channel' ? 'Подписаться' : 'Вступить в группу'}
+                {chat.canReclaim ? 'Вернуться' : chat.type === 'channel' ? 'Читать канал' : 'Вступить в группу'}
               </Button>
             ) : chat.type === 'channel' ? (
               <Button
@@ -781,5 +781,27 @@ export function ChatView({ chatIdOverride, onOpened, onForgotten }: {
         </Modal>
       )}
     </>
+  );
+}
+
+/** Пустая переписка: кот машет лапой, нажатие отправляет «Привет». */
+function Greeting({ onSend }: { onSend: () => void }) {
+  const [sent, setSent] = useState(false);
+  return (
+    <div className={cn('chat-greeting', sent && 'chat-greeting--sent')}>
+      <button
+        type="button"
+        className="chat-greeting__cat"
+        disabled={sent}
+        aria-label="Отправить «Привет»"
+        onClick={() => {
+          setSent(true);
+          window.setTimeout(onSend, 480);
+        }}
+      >
+        <img src="/illustrations/chat-greeting.webp" width={400} height={400} alt="" />
+      </button>
+      <h2>Сообщений пока нет, напиши что-нибудь</h2>
+    </div>
   );
 }

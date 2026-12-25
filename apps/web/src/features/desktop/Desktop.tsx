@@ -11,7 +11,7 @@ import { AppUpdate } from '../../app/layout/AppUpdate';
 import { useEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties } from 'react';
 import { createPath, Router } from 'react-router';
 import { useShallow } from 'zustand/react/shallow';
-import { Eye, EyeOff, LayoutGrid, Settings, XSquare, ZoomIn, ZoomOut, FolderPlus, Upload, Cloud, Sparkles, Maximize } from 'lucide-react';
+import { Eye, EyeOff, LayoutGrid, Settings, XSquare, ZoomIn, ZoomOut, FolderPlus, Upload, Cloud, Maximize } from 'lucide-react';
 import { CommandPalette } from '../../app/layout/CommandPalette';
 import { LockScreen } from '../../app/layout/LockScreen';
 import { setRealtimeNavigate } from '../../app/realtime';
@@ -47,14 +47,6 @@ function Launcher() {
       <CommandPalette />
     </Router>
   );
-}
-
-/** Новый проект Студии на столе: «Проект №N», сразу открывается в Студии. */
-async function newProject(at: { x: number; y: number }) {
-  const { useDeskItemsCache } = await import('./cloud');
-  const n = useDeskItemsCache().filter((i) => i.kind === 'project').length + 1;
-  const item = await createItem({ kind: 'project', name: `Проект №${n}`, ...at });
-  if (item) void openMaximized(`/studio/${item.id}`);
 }
 
 /**
@@ -342,7 +334,6 @@ export function Desktop() {
           label="Рабочий стол"
           items={[
             { label: 'Создать папку', icon: <FolderPlus size={18} />, onClick: () => void createItem({ kind: 'folder', name: 'Новая папка', ...cellAt(menuAt.current.x, menuAt.current.y) }) },
-            { label: 'Создать проект', icon: <Sparkles size={18} />, onClick: () => void newProject(cellAt(menuAt.current.x, menuAt.current.y)) },
             { label: 'Загрузить файлы…', icon: <Upload size={18} />, onClick: () => fileInput.current?.click() },
             'separator',
             { label: 'Упорядочить окна', icon: <LayoutGrid size={18} />, disabled: !count, onClick: () => withGlide(() => st().arrange()) },

@@ -104,6 +104,7 @@ async function openOne(engine: E2eeEngine, target: Openable): Promise<void> {
     target.lock = e instanceof LockError ? e.reason : 'broken';
     target.kind = 'encrypted';
     target.text = null;
+    if ('media' in target) target.media = [];
   }
   // Шифротекст больше не нужен; iv — имя ключа, по нему история передаётся на новое устройство
   target.sealed = { ...sealed, ciphertext: '', keys: [] };

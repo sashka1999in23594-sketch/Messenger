@@ -8,7 +8,7 @@ import '../misc/kit.css';
 import './settings.css';
 
 /** Страница настроек: крупный заголовок и сгруппированные списки (как в iOS). */
-export function SettingsPage({ title, subtitle, icon, children }: { title: string; subtitle?: ReactNode; icon?: ReactNode; children: ReactNode }) {
+export function SettingsPage({ title, icon, children }: { title: string; subtitle?: ReactNode; icon?: ReactNode; children: ReactNode }) {
   return (
     <div className="pk-root">
       <div className="scroll">
@@ -17,7 +17,6 @@ export function SettingsPage({ title, subtitle, icon, children }: { title: strin
             {icon && <span className="st-head__icon">{icon}</span>}
             <div className="st-head__text">
               <h1 className="st-title">{title}</h1>
-              {subtitle && <p className="st-sub">{subtitle}</p>}
             </div>
           </header>
           <div className="st-body">{children}</div>
@@ -44,15 +43,20 @@ export const AUDIENCE_LABELS: Record<Audience, string> = {
   nobody: 'Никто',
 };
 
+const AUDIENCE_SHORT: Record<Audience, string> = { everyone: 'Все', following: 'Подписки', nobody: 'Никто' };
+
+/** Строка «пункт — кто»: три положения, выбранное подсвечено синим. */
 export function AudienceSelect({ value, onChange, label }: { value: Audience; onChange: (v: Audience) => void; label: string }) {
   return (
-    <div className="audience" role="radiogroup" aria-label={label}>
-      {(Object.keys(AUDIENCE_LABELS) as Audience[]).map((a) => (
-        <label key={a} className="list-item audience__option">
-          <input type="radio" name={label} checked={value === a} onChange={() => onChange(a)} />
-          <span className="list-item__body">{AUDIENCE_LABELS[a]}</span>
-        </label>
-      ))}
+    <div className="list-item audience-row">
+      <span className="list-item__body">{label}</span>
+      <div className="segment" role="radiogroup" aria-label={label}>
+        {(Object.keys(AUDIENCE_SHORT) as Audience[]).map((a) => (
+          <button key={a} type="button" role="radio" aria-checked={value === a} title={AUDIENCE_LABELS[a]} onClick={() => value !== a && onChange(a)}>
+            {AUDIENCE_SHORT[a]}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

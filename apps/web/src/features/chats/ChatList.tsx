@@ -53,7 +53,7 @@ export function SavedAvatar({ size = 54 }: { size?: number }) {
 /** Аватар чата: «Избранное» — своим значком, остальные — фото или инициалы. */
 export function ChatAvatar({ chat, size, online }: { chat: ChatSummary; size: number; online?: boolean }) {
   if (chat.type === 'saved') return <SavedAvatar size={size} />;
-  return <Avatar src={chat.avatarUrl} name={chat.title} id={chat.peer?.id ?? chat.id} size={size} online={online} />;
+  return <Avatar src={chat.avatarUrl} name={chat.title} id={chat.peer?.id ?? chat.id} size={size} online={online} className={chat.type === 'channel' ? 'avatar--cover' : undefined} />;
 }
 
 /** Последнее сообщение в списке: отправитель, значок вложения, текст. */

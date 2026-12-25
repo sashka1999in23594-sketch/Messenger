@@ -38,6 +38,8 @@ import type { LocalMessage } from './cache';
 import { useOpenMedia } from '../../shared/crypto/useSealed';
 import { saveSealedToDesk } from '../desktop/cloud';
 import { useDecrypted, type SecretState } from './secret';
+import { ChannelCover, IssueDate, splitHeadline } from './journal';
+import './journal.css';
 
 export interface MessageActions {
   reply: (m: LocalMessage) => void;
@@ -87,6 +89,33 @@ function LockedBody({ reason }: { reason: keyof typeof LOCK_TEXT }) {
     <span className="secret-text--locked row gap-1" style={{ display: 'inline-flex' }}>
       <Lock size={13} /> {LOCK_TEXT[reason]}
     </span>
+  );
+}
+
+/** Текст выпуска канала: крупный заголовок и основной текст. */
+function IssueText({ text }: { text: string }) {
+  const [headline, rest] = splitHeadline(text);
+  return (
+    <>
+      {headline && (
+        <h2 className="issue__headline">
+          <RichText text={headline} />
+        </h2>
+      )}
+      {rest && <RichText text={rest} className="bubble__text" />}
+    </>
+  );
+}
+
+/** Подряд идущие сообщения без ключа — одной строкой, а не десятком замков. */
+function LockedRun({ count }: { count: number }) {
+  return (
+    <div className="locked-run">
+      <Lock size={18} />
+      <span>
+        {count} {plural(count, 'сообщение', 'сообщения', 'сообщений')} до входа на этом устройстве. Ключи можно передать с прежнего: «Устройства и сеансы».
+      </span>
+    </div>
   );
 }
 
@@ -471,10 +500,7 @@ const Bubble = memo(function Bubble({ msg, chat, myId, grouped, groupedNext, sec
           data-view={post && !msg.local ? msg.id : undefined}
         >
           {post && (
-            <div className="post-head">
-              <Avatar src={chat.avatarUrl} name={chat.title} id={chat.id} size={26} />
-              <b className="ellipsis">{chat.title}</b>
-            </div>
+            <IssueDate at={msg.createdAt} />
           )}
           {showSender && msg.sender && (
             <button
@@ -512,7 +538,7 @@ const Bubble = memo(function Bubble({ msg, chat, myId, grouped, groupedNext, sec
           {msg.kind === 'poll' && msg.poll && <PollMessage message={msg} canClose={out || isAdmin} />}
           {msg.kind === 'call' && msg.call && <CallMessage call={msg.call} myId={myId} onCallBack={actions.callBack} />}
           {chat.system && msg.text && <SystemCode text={msg.text} />}
-          {msg.lock ? <LockedBody reason={msg.lock} /> : msg.kind === 'encrypted' ? <SecretBody msg={msg} chat={chat} secret={secret} /> : !special && msg.text && <RichText text={msg.text} className="bubble__text" />}
+          {msg.lock ? <LockedBody reason={msg.lock} /> : msg.kind === 'encrypted' ? <SecretBody msg={msg} chat={chat} secret={secret} /> : !special && msg.text && (post ? <IssueText text={msg.text} /> : <RichText text={msg.text} className="bubble__text" />)}
           {!post && (
             <span className="bubble__meta">
               {msg.silent && out && <BellOff size={11} aria-label="без звука" />}
@@ -745,6 +771,13 @@ export function MessageList({ messages, chat, myId, secret, actions, hasOlder, l
         </div>,
       );
     }
+    if (m.lock === 'no-key') {
+      if (messages[i - 1]?.lock === 'no-key') return;
+      let count = 1;
+      while (messages[i + count]?.lock === 'no-key') count++;
+      rendered.push(<LockedRun key={`lock-${m.id}`} count={count} />);
+      return;
+    }
     if (m.kind === 'system') {
       rendered.push(
         <div key={m.id} className="sys-msg">
@@ -795,7 +828,7 @@ export function MessageList({ messages, chat, myId, secret, actions, hasOlder, l
   }, [chat.id, messages.length, scrollRef]);
 
   return (
-    <div className={cn('messages', selecting && 'messages--selecting')} ref={scrollRef} onScroll={onScroll} role="log" aria-live="polite" aria-label="Сообщения">
+    <div className={cn('messages', selecting && 'messages--selecting', chat.type === 'channel' && 'journal')} ref={scrollRef} onScroll={onScroll} role="log" aria-live="polite" aria-label="Сообщения">
       <div className="messages__inner">
         {hasOlder && <div ref={sentinel} style={{ height: 1 }} />}
         {loadingOlder && (
@@ -803,6 +836,7 @@ export function MessageList({ messages, chat, myId, secret, actions, hasOlder, l
             <span className="spinner" />
           </div>
         )}
+        {!hasOlder && chat.type === 'channel' && <ChannelCover chat={chat} />}
         {!hasOlder && chat.type === 'secret' && (
           <div className="sys-msg sys-msg--card">
             <Lock size={13} style={{ verticalAlign: -2 }} /> Сообщения в этом чате защищены сквозным шифрованием. Ключи хранятся только на ваших устройствах — сервер не может их

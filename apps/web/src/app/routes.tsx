@@ -92,10 +92,6 @@ const ServerWizard = lazyNamed(serversFeature, 'ServerWizard');
 const ServerManage = lazyNamed(serversFeature, 'ServerManage');
 const CloudPage = lazyNamed(() => import('../features/desktop/CloudPage'), 'CloudPage');
 const studio = () => import('../features/studio');
-const StudioHome = lazyNamed(studio, 'StudioHome');
-const AppStudioPage = lazyNamed(studio, 'StudioPage');
-const AcademyPage = lazyNamed(studio, 'AcademyPage');
-const ApiDocsPage = lazyNamed(studio, 'ApiDocsPage');
 const AppRunPage = lazyNamed(studio, 'AppRunPage');
 const AppPermissionsPage = lazyNamed(studio, 'AppPermissionsPage');
 const DiscoverSpaces = lazyNamed(spaces, 'DiscoverSpaces');
@@ -280,11 +276,8 @@ export function AppRoutes({ layout }: { layout?: ReactElement } = {}) {
         <Route path="apps" element={<AppsCatalog />} />
         <Route path="browser" element={<BrowserPage />} />
         <Route path="apps/subscriptions" element={<PaidSubscriptionsPage />} />
-        {/* Студия: проекты, Академия, документация; опубликованные приложения */}
-        <Route path="studio" element={<StudioHome />} />
-        <Route path="studio/academy" element={<AcademyPage />} />
-        <Route path="studio/docs" element={<ApiDocsPage />} />
-        <Route path="studio/:projectId" element={<AppStudioPage />} />
+        {/* Проекты и расширения пока убраны */}
+        <Route path="studio/*" element={<Navigate to="/apps" replace />} />
         <Route path="app/:slug" element={<AppRunPage />} />
         <Route path="settings/security/apps" element={<AppPermissionsPage />} />
         <Route path="cloud" element={<CloudPage />} />

@@ -1,69 +1,58 @@
 import { useQuery } from '@tanstack/react-query';
-import { Clock, Eye, MessageCircle, MessageSquare, Phone, User, UserX, VolumeX } from 'lucide-react';
+import { useEffect, useRef } from 'react';
+import { Eye, UserX, VolumeX } from 'lucide-react';
 import type { UserSummary } from '@omni/shared';
 import { api } from '../../shared/api/client';
-import { Button, EmptyState, SettingRow, Switch, UserRow } from '../../shared/ui';
+import { Button, SettingRow, Switch, UserRow } from '../../shared/ui';
 import { AudienceSelect, Panel, SettingsPage, usePrivacy } from './common';
 
-export function PrivacySettings({ section }: { section: 'profile' | 'messages' | 'last-seen' | 'interactions' | 'phone' }) {
+type Section = 'profile' | 'messages' | 'last-seen' | 'interactions' | 'phone';
+
+/** Вся конфиденциальность на одном экране; ссылка из меню прокручивает к своей группе. */
+export function PrivacySettings({ section }: { section: Section }) {
   const { privacy, update } = usePrivacy();
-  if (section === 'profile') {
-    return (
-      <SettingsPage title="Видимость профиля" icon={<User size={22} />}>
-        <Panel>
-          <SettingRow title="Закрытый профиль" control={<Switch checked={privacy.isPrivate} onChange={(v) => update({ isPrivate: v })} label="Закрытый профиль" />} />
-          <SettingRow title="Показывать в поиске" control={<Switch checked={privacy.showInSearch} onChange={(v) => update({ showInSearch: v })} label="Показывать в поиске" />} />
-        </Panel>
-        <Panel title="Кто видит моих подписчиков и подписки">
-          <AudienceSelect value={privacy.showFollowers ?? 'everyone'} onChange={(v) => update({ showFollowers: v })} label="Видимость подписок" />
-        </Panel>
-        <Panel title="Кто видит мои репосты">
-          <AudienceSelect value={privacy.showReposts ?? 'everyone'} onChange={(v) => update({ showReposts: v })} label="Видимость репостов" />
-        </Panel>
-      </SettingsPage>
-    );
-  }
-  if (section === 'phone') {
-    return (
-      <SettingsPage title="Номер телефона" subtitle="Кто может найти вас по номеру и увидеть его в профиле" icon={<Phone size={22} />}>
-        <Panel title="Кто может найти меня по номеру" footer="Поиск по номеру — только по точному совпадению: перебрать номера и узнать, кто зарегистрирован, не получится.">
-          <AudienceSelect value={privacy.findByPhone ?? 'everyone'} onChange={(v) => update({ findByPhone: v })} label="Поиск по номеру" />
-        </Panel>
-        <Panel title="Кто видит мой номер">
-          <AudienceSelect value={privacy.showPhone ?? 'nobody'} onChange={(v) => update({ showPhone: v })} label="Видимость номера" />
-        </Panel>
-      </SettingsPage>
-    );
-  }
-  if (section === 'messages') {
-    return (
-      <SettingsPage title="Кто может мне писать" subtitle="Ограничивает создание новых личных и секретных чатов, а также добавление в группы" icon={<MessageCircle size={22} />}>
-        <Panel title="Новые сообщения от">
-          <AudienceSelect value={privacy.whoCanMessage} onChange={(v) => update({ whoCanMessage: v })} label="Кто может писать" />
-        </Panel>
-      </SettingsPage>
-    );
-  }
-  if (section === 'last-seen') {
-    return (
-      <SettingsPage title="Время захода и прочтение" icon={<Clock size={22} />}>
-        <Panel title="Кто видит, что я в сети">
-          <AudienceSelect value={privacy.lastSeenVisibility} onChange={(v) => update({ lastSeenVisibility: v })} label="Время захода" />
-        </Panel>
-        <Panel footer="Взаимно, как в WhatsApp: если вы выключите отчёты, то и сами не увидите, прочитали ли ваши сообщения.">
-          <SettingRow title="Отчёты о прочтении" description="Двойные галочки в личных чатах" control={<Switch checked={privacy.readReceipts} onChange={(v) => update({ readReceipts: v })} label="Отчёты о прочтении" />} />
-        </Panel>
-      </SettingsPage>
-    );
-  }
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (section !== 'profile') root.current?.querySelector(`[data-group="${section}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }, [section]);
+  const toggle = (key: 'isPrivate' | 'showInSearch' | 'readReceipts' | 'allowTagging', title: string) => (
+    <SettingRow title={title} control={<Switch checked={!!privacy[key]} onChange={(v) => update({ [key]: v })} label={title} />} />
+  );
   return (
-    <SettingsPage title="Комментарии и отметки" icon={<MessageSquare size={22} />}>
-      <Panel title="Кто может комментировать мои публикации">
-        <AudienceSelect value={privacy.whoCanComment} onChange={(v) => update({ whoCanComment: v })} label="Комментарии" />
-      </Panel>
-      <Panel>
-        <SettingRow title="Разрешить упоминания" description="Уведомлять, когда меня отмечают через @" control={<Switch checked={privacy.allowTagging} onChange={(v) => update({ allowTagging: v })} label="Упоминания" />} />
-      </Panel>
+    <SettingsPage title="Конфиденциальность" icon={<Eye size={22} />}>
+      <div ref={root}>
+        <div data-group="messages">
+          <Panel title="Сообщения">
+            <AudienceSelect value={privacy.whoCanMessage} onChange={(v) => update({ whoCanMessage: v })} label="Кто может писать мне" />
+            {toggle('readReceipts', 'Отчёты о прочтении')}
+          </Panel>
+        </div>
+        <div data-group="profile">
+          <Panel title="Профиль">
+            {toggle('isPrivate', 'Закрытый профиль')}
+            {toggle('showInSearch', 'Показывать меня в поиске')}
+            <AudienceSelect value={privacy.showFollowers ?? 'everyone'} onChange={(v) => update({ showFollowers: v })} label="Кто видит подписчиков и подписки" />
+            <AudienceSelect value={privacy.showReposts ?? 'everyone'} onChange={(v) => update({ showReposts: v })} label="Кто видит мои репосты" />
+          </Panel>
+        </div>
+        <div data-group="last-seen">
+          <Panel title="В сети">
+            <AudienceSelect value={privacy.lastSeenVisibility} onChange={(v) => update({ lastSeenVisibility: v })} label="Кто видит время захода" />
+          </Panel>
+        </div>
+        <div data-group="phone">
+          <Panel title="Номер телефона">
+            <AudienceSelect value={privacy.showPhone ?? 'nobody'} onChange={(v) => update({ showPhone: v })} label="Кто видит мой номер" />
+            <AudienceSelect value={privacy.findByPhone ?? 'everyone'} onChange={(v) => update({ findByPhone: v })} label="Кто может найти меня по номеру" />
+          </Panel>
+        </div>
+        <div data-group="interactions">
+          <Panel title="Публикации">
+            <AudienceSelect value={privacy.whoCanComment} onChange={(v) => update({ whoCanComment: v })} label="Кто может комментировать" />
+            {toggle('allowTagging', 'Упоминания через @')}
+          </Panel>
+        </div>
+      </div>
     </SettingsPage>
   );
 }
@@ -81,7 +70,6 @@ export function RelationsList({ which }: { which: 'blocks' | 'mutes' }) {
       icon={which === 'blocks' ? <UserX size={22} /> : <VolumeX size={22} />}
     >
       <Panel>
-        {q.data?.items.length === 0 && <EmptyState icon={<Eye size={26} />} title="Список пуст" />}
         {q.data?.items.map((u) => (
           <UserRow
             key={u.id}

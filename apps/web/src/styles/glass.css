@@ -1,0 +1,183 @@
+/* ─── Стекло и движение ──────────────────────────────────────────────────────
+ * Одна поверхность на весь Sunnet: док, меню, окна поверх страницы, шапка чата,
+ * поле ввода, подсказки. Длительности — из одной шкалы, выход всегда быстрее входа.
+ */
+:root {
+  --glass-bg: rgba(255, 255, 255, 0.62);
+  --glass-bg-hover: rgba(255, 255, 255, 0.76);
+  --glass-line: rgba(255, 255, 255, 0.55);
+  --glass-shadow: 0 8px 32px rgba(20, 50, 110, 0.14);
+  --glass-solid: rgba(255, 255, 255, 0.92);
+  --duration-stagger: 40ms;
+  --duration-micro: 80ms;
+  --duration-quick: 150ms;
+  --duration-fast: 250ms;
+  --duration-medium: 350ms;
+  --duration-slow: 400ms;
+  --ease-smooth-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-bounce: cubic-bezier(0.34, 1.36, 0.64, 1);
+  --ease-bounce-strong: cubic-bezier(0.34, 3.85, 0.64, 1);
+}
+:root[data-theme='dark'] {
+  --glass-bg: rgba(30, 34, 46, 0.6);
+  --glass-bg-hover: rgba(42, 48, 64, 0.7);
+  --glass-line: rgba(255, 255, 255, 0.14);
+  --glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+  --glass-solid: rgba(24, 28, 38, 0.94);
+}
+
+.glass,
+.dock__bg,
+.menu,
+.menubar__menu,
+.modal,
+.toast,
+.palette,
+.publish-hub,
+.chat-header,
+.composer,
+.pinned-bar {
+  background: var(--glass-bg);
+  backdrop-filter: blur(16px) saturate(150%);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  border-color: var(--glass-line);
+}
+.glass,
+.dock__bg,
+.menu,
+.menubar__menu,
+.toast,
+.palette {
+  border: 1px solid var(--glass-line);
+  box-shadow: var(--glass-shadow);
+}
+/* Текст в окнах поверх страницы читается на плотном стекле */
+.modal,
+.publish-hub,
+.palette,
+.menu,
+.menubar__menu {
+  background: color-mix(in oklab, var(--glass-solid) 84%, transparent);
+  backdrop-filter: blur(24px) saturate(160%);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+}
+.dock__bg {
+  transition:
+    background 200ms var(--ease),
+    left 240ms var(--ease),
+    right 240ms var(--ease);
+}
+.dock--hover .dock__bg {
+  background: var(--glass-bg-hover);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass,
+  .dock__bg,
+  .menu,
+  .menubar__menu,
+  .modal,
+  .toast,
+  .palette,
+  .publish-hub,
+  .chat-header,
+  .composer,
+  .pinned-bar {
+    background: var(--glass-solid);
+  }
+}
+
+/* ── Кнопки, переключатели, аватары ── */
+.btn:hover:not(:disabled) {
+  transform: translateY(-1px) scale(1.02);
+}
+.btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.icon-btn {
+  transition:
+    transform var(--duration-quick) var(--ease-bounce),
+    background var(--duration-quick) var(--ease),
+    color var(--duration-quick) var(--ease);
+}
+.icon-btn:active:not(:disabled) {
+  transform: scale(0.9);
+}
+.switch {
+  transition: background var(--duration-fast) var(--ease-smooth-out);
+}
+.switch::after {
+  transition: transform var(--duration-fast) var(--ease-bounce);
+}
+.switch:active::after {
+  scale: 0.9;
+}
+a:hover > .avatar,
+button:hover > .avatar {
+  scale: 1.05;
+  transition: scale var(--duration-fast) var(--ease-bounce-strong);
+}
+
+/* ── Окна, меню, уведомления ── */
+.modal {
+  animation: glass-in var(--duration-fast) var(--ease-smooth-out);
+}
+.menu {
+  animation: glass-drop var(--duration-quick) var(--ease-smooth-out);
+}
+@keyframes glass-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+    filter: blur(6px);
+  }
+}
+@keyframes glass-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.99);
+  }
+}
+@media (min-width: 768px) {
+  .toast {
+    animation: glass-toast var(--duration-medium) var(--ease-smooth-out);
+  }
+  .toasts {
+    left: auto;
+    right: var(--space-6);
+    transform: none;
+    width: min(380px, calc(100vw - 24px));
+  }
+  @keyframes glass-toast {
+    from {
+      opacity: 0;
+      transform: translateX(110%);
+    }
+  }
+}
+/* Карточки и строки проявляются волной по 40 мс */
+.reveal > * {
+  animation: glass-reveal var(--duration-slow) var(--ease-smooth-out) both;
+}
+.reveal > :nth-child(2) { animation-delay: calc(var(--duration-stagger) * 1); }
+.reveal > :nth-child(3) { animation-delay: calc(var(--duration-stagger) * 2); }
+.reveal > :nth-child(4) { animation-delay: calc(var(--duration-stagger) * 3); }
+.reveal > :nth-child(5) { animation-delay: calc(var(--duration-stagger) * 4); }
+.reveal > :nth-child(n + 6) { animation-delay: calc(var(--duration-stagger) * 5); }
+@keyframes glass-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+    filter: blur(4px);
+  }
+}
+:root[data-motion='reduced'] :is(.modal, .menu, .toast, .reveal > *) {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .modal,
+  .menu,
+  .toast,
+  .reveal > * {
+    animation: none;
+  }
+}

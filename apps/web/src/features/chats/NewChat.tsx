@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Lock, Megaphone, MessageCircle, Users, X } from 'lucide-react';
+import { Lock } from 'lucide-react';
 import { SECRET_TTL_OPTIONS, type ChatSummary, type UserSummary } from '@omni/shared';
 import { api, ApiError, errorMessage } from '../../shared/api/client';
 import { qk, queryClient } from '../../shared/api/query';
@@ -10,12 +10,15 @@ import { toast } from '../../shared/stores/ui';
 import { Avatar, Button, Input, Notice } from '../../shared/ui';
 import { UserPicker } from './dialogs';
 import { DetailHead } from './DetailHead';
+import { JournalCover } from './journal';
+import { useMe } from '../../shared/stores/session';
+import './journal.css';
 
 const KINDS = {
-  direct: { title: 'Новый чат', icon: <MessageCircle size={28} /> },
-  group: { title: 'Новая группа', icon: <Users size={28} /> },
-  channel: { title: 'Новый канал', icon: <Megaphone size={28} /> },
-  secret: { title: 'Секретный чат', icon: <Lock size={28} /> },
+  direct: { title: 'Новый чат' },
+  group: { title: 'Новая группа' },
+  channel: { title: 'Новый канал' },
+  secret: { title: 'Секретный чат' },
 } as const;
 
 function useOpen() {
@@ -39,6 +42,7 @@ function DirectForm() {
 
 function GroupForm() {
   const open = useOpen();
+  const me = useMe();
   const [title, setTitle] = useState('');
   const [members, setMembers] = useState<UserSummary[]>([]);
   const create = useMutation({
@@ -49,23 +53,25 @@ function GroupForm() {
     },
     onError: (e) => toast({ text: errorMessage(e), kind: 'error' }),
   });
+  const toggle = (u: UserSummary) => setMembers((l) => (l.some((x) => x.id === u.id) ? l.filter((x) => x.id !== u.id) : [...l, u]));
   return (
-    <div className="col gap-4">
-      <Input label="Название группы" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={128} autoFocus />
-      {members.length > 0 && (
-        <div className="user-pick">
-          {members.map((m) => (
-            <button key={m.id} className="chip" onClick={() => setMembers((l) => l.filter((x) => x.id !== m.id))}>
-              <Avatar src={m.avatarUrl} name={m.displayName} id={m.id} size={20} /> {m.displayName} <X size={14} />
-            </button>
+    <div className="maker maker--split reveal">
+      <h1>Новая группа</h1>
+      <div className="circle-preview">
+        <div className="circle-preview__faces">
+          {[me, ...members].slice(0, 12).map((m) => (
+            <Avatar key={m.id} src={m.avatarUrl} name={m.displayName} id={m.id} size={members.length > 5 ? 58 : 76} />
           ))}
         </div>
-      )}
-      <div className="field__label">Участники</div>
-      <UserPicker multiple picked={members.map((m) => m.id)} onPick={(u) => setMembers((l) => (l.some((x) => x.id === u.id) ? l.filter((x) => x.id !== u.id) : [...l, u]))} />
-      <Button size="lg" disabled={!title.trim()} loading={create.isPending} onClick={() => create.mutate()}>
-        Создать группу{members.length ? ` (${members.length + 1})` : ''}
-      </Button>
+        <strong>{title.trim() || 'Название группы'}</strong>
+      </div>
+      <div className="maker__form">
+        <input className="maker__title" placeholder="Название группы" aria-label="Название группы" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={128} autoFocus />
+        <UserPicker multiple picked={members.map((m) => m.id)} onPick={toggle} />
+        <Button size="lg" disabled={!title.trim()} loading={create.isPending} onClick={() => create.mutate()}>
+          Создать группу{members.length ? ` (${members.length + 1})` : ''}
+        </Button>
+      </div>
     </div>
   );
 }
@@ -84,20 +90,27 @@ function ChannelForm() {
     },
   });
   return (
-    <div className="col gap-4">
-      <Input label="Название канала" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={128} autoFocus error={fields.title} />
-      <Input
-        label="Адрес канала"
-        value={handle}
-        onChange={(event) => setHandle(event.target.value.toLowerCase().replace(/^@/, ''))}
-        placeholder="@sunnet_news"
-        hint="Латинские буквы, цифры и подчёркивание"
-        maxLength={32}
-        error={fields.handle}
-      />
-      <Button size="lg" disabled={!title.trim() || handle.length < 3} loading={create.isPending} onClick={() => create.mutate()}>
-        Создать канал
-      </Button>
+    <div className="maker maker--split reveal">
+      <h1>Новый канал</h1>
+      <JournalCover title={title.trim() || 'Название канала'} handle={handle || 'адрес_канала'} seed={title || 'канал'} />
+      <div className="maker__form">
+        <input className="maker__title" placeholder="Название канала" aria-label="Название канала" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={128} autoFocus />
+        {fields.title && <span className="maker__error">{fields.title}</span>}
+        <Input
+          label="Адрес, по которому канал найдут"
+          value={handle && `@${handle}`}
+          onChange={(event) => {
+            setFields({});
+            setHandle(event.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ''));
+          }}
+          placeholder="@sunnet_news"
+          maxLength={33}
+          error={fields.handle}
+        />
+        <Button size="lg" disabled={!title.trim() || handle.length < 3} loading={create.isPending} onClick={() => create.mutate()}>
+          Создать канал
+        </Button>
+      </div>
     </div>
   );
 }
@@ -143,16 +156,20 @@ export function NewChatPage({ kind: fixed }: { kind?: keyof typeof KINDS }) {
     <div className="chat-page">
       <DetailHead title={meta.title} />
       <div className="scroll">
-        <div className="page chat-create">
-          <header className="chat-create__heading">
-            <span className="chat-create__icon">{meta.icon}</span>
+        {k === 'group' && <GroupForm />}
+        {k === 'channel' && <ChannelForm />}
+        {k === 'direct' && (
+          <div className="maker reveal">
+            <h1>Кому напишем?</h1>
+            <DirectForm />
+          </div>
+        )}
+        {k === 'secret' && (
+          <div className="maker">
             <h1>{meta.title}</h1>
-          </header>
-          {k === 'direct' && <DirectForm />}
-          {k === 'group' && <GroupForm />}
-          {k === 'channel' && <ChannelForm />}
-          {k === 'secret' && <SecretForm />}
-        </div>
+            <SecretForm />
+          </div>
+        )}
       </div>
     </div>
   );

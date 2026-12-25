@@ -562,3 +562,34 @@
   padding: 16px;
   color: var(--text-2);
 }
+
+.audience-row {
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  cursor: default;
+}
+.audience-row .list-item__body {
+  flex: 1 1 200px;
+}
+.segment {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: var(--radius-full);
+  background: color-mix(in oklab, var(--text) 7%, transparent);
+}
+.segment button {
+  padding: 7px 14px;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: none;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  transition:
+    background 200ms var(--ease),
+    color 200ms var(--ease);
+}
+.segment button[aria-checked='true'] {
+  background: var(--accent);
+  color: #fff;
+}

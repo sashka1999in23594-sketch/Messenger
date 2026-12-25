@@ -572,16 +572,6 @@ export function CreateButton({ compact }: { compact?: boolean }) {
         onClose={menu.close}
         items={[
           {
-            label: 'Загрузить видео',
-            icon: <Upload size={18} />,
-            onClick: () => navigate('/video/upload'),
-          },
-          {
-            label: 'Начать трансляцию',
-            icon: <Radio size={18} />,
-            onClick: () => navigate('/live/new'),
-          },
-          {
             label: 'Назначить премьеру',
             icon: <Clapperboard size={18} />,
             onClick: () => navigate('/video/upload?premiere=1'),
