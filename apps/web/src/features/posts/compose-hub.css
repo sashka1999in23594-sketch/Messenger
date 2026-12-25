@@ -394,3 +394,22 @@
 .publish-hub .cmp__foot {
   padding: 14px 22px 18px;
 }
+/* Телефон: разделы — одна строка, без подписи; кнопка публикации справа */
+@media (max-width: 700px) {
+  .publish-hub__label {
+    display: none;
+  }
+  .publish-hub__tab:nth-child(6) {
+    margin-top: 0;
+  }
+  .publish-hub__tab {
+    padding: 9px 13px;
+  }
+  .publish-hub .cmp__foot {
+    flex-wrap: nowrap;
+    padding: 12px 16px 14px;
+  }
+  .publish-hub .cmp__counter {
+    display: none;
+  }
+}

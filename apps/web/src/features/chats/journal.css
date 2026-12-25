@@ -339,3 +339,12 @@
     animation: none;
   }
 }
+/* В узком окне заголовок уже есть в шапке */
+@container chats (max-width: 699px) {
+  .maker > h1 {
+    display: none;
+  }
+  .maker .journal-cover {
+    min-height: 220px;
+  }
+}
