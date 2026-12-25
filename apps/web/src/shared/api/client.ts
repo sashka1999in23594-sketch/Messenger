@@ -35,6 +35,12 @@ export function onUnauthorized(fn: UnauthorizedListener): () => void {
   return () => unauthorizedListeners.delete(fn);
 }
 
+let opener: (<T>(data: T) => Promise<T>) | null = null;
+/** Модуль шифрования подключает сюда расшифровку ответов. */
+export function setResponseOpener(fn: <T>(data: T) => Promise<T>): void {
+  opener = fn;
+}
+
 async function refreshCsrf(): Promise<void> {
   await fetch(`${API_PREFIX}/auth/session`, { credentials: 'same-origin' });
 }
@@ -80,7 +86,10 @@ export async function request<T>(method: string, path: string, body?: unknown, r
     throw err;
   }
   if (res.status === 204) return undefined as T;
-  return (await res.json()) as T;
+  const raw = await res.text();
+  const data = JSON.parse(raw) as T;
+  // В ответе есть зашифрованные сообщения — отдаём дальше уже открытыми
+  return opener && raw.includes('"sealed":{') ? opener(data) : data;
 }
 
 /**

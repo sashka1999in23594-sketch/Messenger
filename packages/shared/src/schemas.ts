@@ -468,6 +468,31 @@ export const pollInputSchema = z
   });
 export type PollInput = z.infer<typeof pollInputSchema>;
 
+const b64 = (max: number) => z.string().min(1).max(max).regex(/^[A-Za-z0-9+/=]+$/);
+export const e2eeDeviceId = z.string().regex(/^d_[A-Za-z0-9_-]{16,40}$/);
+const preKeySchema = z.object({ keyId: z.number().int().min(1).max(0xffffff), publicKey: b64(64) });
+export const registerE2eeSchema = z.object({
+  deviceId: e2eeDeviceId,
+  registrationId: z.number().int().min(1).max(16380),
+  identityKey: b64(64),
+  signedPreKey: preKeySchema.extend({ signature: b64(128) }),
+  preKeys: z.array(preKeySchema).max(100).default([]),
+});
+const envelopeType = z.union([z.literal(1), z.literal(3)]);
+export const sealedPayloadSchema = z.object({
+  v: z.literal(2),
+  ciphertext: b64(LIMITS.ciphertextMax),
+  iv: b64(24),
+  senderDeviceId: e2eeDeviceId,
+  signature: b64(128),
+  keys: z.array(z.object({ deviceId: e2eeDeviceId, type: envelopeType, body: b64(2048) })).max(5000),
+});
+export const shareHistorySchema = z.object({
+  deviceId: e2eeDeviceId,
+  fromDeviceId: e2eeDeviceId,
+  items: z.array(z.object({ messageId: id, type: envelopeType, body: b64(2048) })).min(1).max(200),
+});
+
 export const sendMessageSchema = z
   .object({
     /** Идентификатор от клиента: повторная отправка не создаст дубль */
@@ -476,13 +501,14 @@ export const sendMessageSchema = z
     mediaIds: z.array(id).max(LIMITS.mediaPerMessage).default([]),
     replyToId: id.optional(),
     encrypted: encryptedPayloadSchema.optional(),
+    sealed: sealedPayloadSchema.optional(),
     /** Голосовое сообщение или видео-кружок: ровно одно вложение нужного типа */
     kind: z.enum(['voice', 'round']).optional(),
     poll: pollInputSchema.optional(),
     /** Без звука у получателей */
     silent: z.boolean().default(false),
   })
-  .refine((v) => (v.text && v.text.length > 0) || v.mediaIds.length > 0 || v.encrypted || v.poll, {
+  .refine((v) => (v.text && v.text.length > 0) || v.mediaIds.length > 0 || v.encrypted || v.sealed || v.poll, {
     message: 'Пустое сообщение',
     path: ['text'],
   });
@@ -491,6 +517,7 @@ export type SendMessageInput = z.infer<typeof sendMessageSchema>;
 export const editMessageSchema = z.object({
   text: requiredText(LIMITS.messageMax).optional(),
   encrypted: encryptedPayloadSchema.optional(),
+  sealed: sealedPayloadSchema.optional(),
 });
 
 export const scheduleMessageSchema = z.object({
@@ -498,6 +525,7 @@ export const scheduleMessageSchema = z.object({
   mediaIds: z.array(id).max(LIMITS.mediaPerMessage).default([]),
   replyToId: id.optional(),
   silent: z.boolean().default(false),
+  sealed: sealedPayloadSchema.optional(),
   sendAt: z.iso.datetime(),
 });
 

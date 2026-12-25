@@ -76,6 +76,8 @@ const envSchema = z.object({
   S3_PREFIX: z.string().default('spaceup'),
   /** Шифрование копий базы и файлов в хранилище ключом из APP_SECRET (on — по умолчанию) */
   S3_ENCRYPTION: z.enum(['on', 'off']).default('on'),
+  /** Только для тестов старых функций: чаты без сквозного шифрования. В остальных режимах не действует */
+  E2EE: z.enum(['on', 'off']).default('on'),
   /** Как часто проверять изменения базы и отправлять копию (секунды) */
   BACKUP_INTERVAL_SEC: z.coerce.number().int().min(5).max(3600).default(60),
 });
@@ -179,6 +181,8 @@ export function loadConfig(overrides: Partial<Record<keyof z.infer<typeof envSch
   return {
     env: env.NODE_ENV,
     isProd,
+    /** Личные чаты и группы принимают только шифротекст. Выключить можно лишь в тестах */
+    e2ee: !(env.NODE_ENV === 'test' && env.E2EE === 'off'),
     isTest: env.NODE_ENV === 'test',
     host: env.HOST,
     port: env.PORT,

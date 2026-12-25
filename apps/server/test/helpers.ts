@@ -14,6 +14,8 @@ export async function createTestApp(env: Record<string, string> = {}): Promise<F
     DATA_DIR: dataDir,
     APP_SECRET: 'test-secret-test-secret-test-secret-0123456789',
     PUBLIC_ORIGIN: ORIGIN,
+    // Обычные тесты шлют открытый текст; шифрование проверяет e2ee.test.ts
+    E2EE: 'off',
     ...env,
   });
   const app = await buildApp(config);

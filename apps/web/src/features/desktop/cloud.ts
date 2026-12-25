@@ -5,6 +5,7 @@
 import { useQuery } from '@tanstack/react-query';
 import type { MediaItem } from '@omni/shared';
 import { api, errorMessage, uploadFile } from '../../shared/api/client';
+import { mediaBlob } from '../../shared/crypto/signal';
 import { queryClient } from '../../shared/api/query';
 import { toast } from '../../shared/stores/ui';
 
@@ -120,3 +121,15 @@ export function openItemUrl(item: DeskItem): string | null {
 
 /** Ярлык на раздел Sunnet («/servers») открывается окном, а не вкладкой. */
 export const isInternal = (item: DeskItem) => item.kind === 'link' && !!item.url?.startsWith('/');
+
+/** Файл из зашифрованного чата: расшифровывается здесь и только по нажатию кладётся в облако. */
+export async function saveSealedToDesk(m: MediaItem) {
+  try {
+    const name = (m.name ?? 'Файл').slice(0, 120);
+    const media = await uploadFile(await mediaBlob(m), name, { as: 'file' });
+    await createItem({ kind: 'file', name, mediaId: media.id });
+    toast('Файл сохранён на рабочий стол');
+  } catch (e) {
+    toast({ text: errorMessage(e), kind: 'error' });
+  }
+}

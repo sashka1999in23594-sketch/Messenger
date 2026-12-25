@@ -16,13 +16,13 @@ import type {
   Paginated,
   SecretChatInfo,
   SendMessageInput,
-  UserSummary,
-} from '@omni/shared';
+  UserSummary, SealedPayload } from '@omni/shared';
 import { SYSTEM_USER_ID, ErrorCode, extractMentions, LIMITS } from '@omni/shared';
 import type { Db } from '../../db/index.js';
 import { bool, iso, isoOrNull } from '../../db/index.js';
 import { AppError, badRequest, blocked, conflict, forbidden, notFound, privacyRestricted } from '../../lib/errors.js';
 import { newId } from '../../lib/ids.js';
+import type { E2eeService } from '../keys/e2ee.service.js';
 import type { KeysService } from '../keys/keys.service.js';
 import type { MediaService } from '../media/media.service.js';
 import type { NotificationService } from '../notifications/notifications.service.js';
@@ -51,6 +51,7 @@ const BLANK: Pick<
   | 'ciphertext'
   | 'iv'
   | 'sender_device_id'
+  | 'signature'
   | 'edited_at'
   | 'deleted_at'
   | 'expires_at'
@@ -68,6 +69,7 @@ const BLANK: Pick<
   ciphertext: null,
   iv: null,
   sender_device_id: null,
+  signature: null,
   edited_at: null,
   deleted_at: null,
   expires_at: null,
@@ -114,6 +116,9 @@ export class ChatsService {
     private readonly notifications: NotificationService,
     private readonly keys: KeysService,
     private readonly polls: PollsRepo,
+    private readonly e2ee: E2eeService,
+    /** Новые чаты создаются с обязательным сквозным шифрованием (выключается только в тестах) */
+    private readonly e2eeOn = true,
   ) {}
 
   // ─── Доступ ───────────────────────────────────────────────────────────────
@@ -325,8 +330,9 @@ export class ChatsService {
       deleteAfter: isoOrNull(chat.delete_after),
       canReclaim: chat.owner_id === userId && chat.owner_left_at != null,
       mutedUntil: member?.muted_until && member.muted_until > Date.now() ? iso(member.muted_until) : null,
-      pinnedMessage: pinned && !pinned.deleted_at ? this.messagesRepo.preview(pinned) : null,
+      pinnedMessage: pinned && !pinned.deleted_at ? this.messagesRepo.preview(pinned, userId) : null,
       secret,
+      e2ee: bool(chat.e2ee),
       system: chat.type === 'direct' && peer?.system === true,
       createdAt: iso(chat.created_at),
       updatedAt: iso(chat.last_message_at ?? chat.created_at),
@@ -340,7 +346,7 @@ export class ChatsService {
        ORDER BY seq DESC LIMIT 1`,
       { c: chatId, cleared: member?.cleared_seq ?? 0, u: userId },
     );
-    return this.messagesRepo.preview(row);
+    return this.messagesRepo.preview(row, userId);
   }
 
   // ─── Создание ─────────────────────────────────────────────────────────────
@@ -350,8 +356,8 @@ export class ChatsService {
     const id = newId(now);
     this.db.run(
       `INSERT INTO chats (id, type, title, description, avatar_media_id, owner_id, handle, is_public, direct_key, ttl_seconds, secret_devices,
-         space_id, space_category_id, space_position, created_at, updated_at)
-       VALUES (:id, :type, :title, :description, :avatar, :owner, :handle, :pub, :dk, :ttl, :sd, :space, :cat, :pos, :now, :now)`,
+         space_id, space_category_id, space_position, created_at, updated_at, e2ee)
+       VALUES (:id, :type, :title, :description, :avatar, :owner, :handle, :pub, :dk, :ttl, :sd, :space, :cat, :pos, :now, :now, :e2ee)`,
       {
         id,
         type: row.type,
@@ -367,6 +373,7 @@ export class ChatsService {
         space: row.space_id ?? null,
         cat: row.space_category_id ?? null,
         pos: row.space_position ?? 0,
+        e2ee: row.e2ee ?? (this.e2eeOn && ['direct', 'group', 'saved'].includes(row.type) ? 1 : 0),
         now,
       },
     );
@@ -374,12 +381,12 @@ export class ChatsService {
   }
 
   private addMember(chatId: string, userId: string, role: ChatRole, hidden = false): void {
-    const chat = this.db.get<{ last_seq: number }>('SELECT last_seq FROM chats WHERE id = :id', { id: chatId })!;
+    const chat = this.db.get<{ last_seq: number; e2ee: number }>('SELECT last_seq, e2ee FROM chats WHERE id = :id', { id: chatId })!;
     const r = this.db.run(
       `INSERT OR IGNORE INTO chat_members (chat_id, user_id, role, joined_at, last_read_seq, cleared_seq, hidden)
        VALUES (:c, :u, :role, :now, :seq, :cleared, :hidden)`,
-      // Новый участник видит историю, но старые сообщения не считаются для него непрочитанными
-      { c: chatId, u: userId, role, now: Date.now(), seq: chat.last_seq, cleared: 0, hidden },
+      // Старые сообщения не считаются непрочитанными. В зашифрованном чате их ключей у новичка нет — история начинается с его прихода
+      { c: chatId, u: userId, role, now: Date.now(), seq: chat.last_seq, cleared: chat.e2ee ? chat.last_seq : 0, hidden },
     );
     if (r.changes) this.db.run('UPDATE chats SET member_count = member_count + 1 WHERE id = :id', { id: chatId });
   }
@@ -397,7 +404,13 @@ export class ChatsService {
     if (this.policy.blockedEitherWay(userId, peerId)) throw blocked();
     if (!this.policy.canMessage(userId, peer)) throw privacyRestricted('Пользователь ограничил круг тех, кто может ему писать');
     const id = this.db.tx(() => {
-      const chatId = this.insertChat({ type: 'direct', direct_key: key, owner_id: userId });
+      const chatId = this.insertChat({
+        type: 'direct',
+        direct_key: key,
+        owner_id: userId,
+        // В чат Sunnet пишет сам сервер — сквозным он быть не может
+        ...(peer.is_system || this.users.byId(userId)?.is_system ? { e2ee: 0 } : {}),
+      });
       this.addMember(chatId, userId, 'member');
       // Собеседник увидит чат только после первого сообщения
       this.addMember(chatId, peerId, 'member', true);
@@ -802,6 +815,11 @@ export class ChatsService {
     return { chat, member };
   }
 
+  /** Принимает ли чат только сообщения, зашифрованные на устройстве. */
+  isE2ee(chatId: string): boolean {
+    return this.db.value<number>('SELECT e2ee FROM chats WHERE id = :id', { id: chatId }) === 1;
+  }
+
   /** Роль пользователя в чате (null — не участник). */
   roleIn(userId: string, chatId: string): ChatRole | null {
     return this.member(chatId, userId)?.role ?? null;
@@ -928,7 +946,8 @@ export class ChatsService {
     return { items: this.messagesRepo.toDto(rows.slice(0, opts.limit).reverse(), userId), hasMore };
   }
 
-  send(userId: string, chatId: string, input: SendInput): Message {
+  /** @param planned отложенное сообщение: зашифровано заранее, устройства с тех пор могли измениться */
+  send(userId: string, chatId: string, input: SendInput, planned = false): Message {
     this.assertNotSystemChat(userId, chatId);
     const { chat, member } = this.access(chatId, userId);
     if (!this.canPost(chat, member)) throw forbidden('В этом канале публикуют только администраторы');
@@ -958,7 +977,20 @@ export class ChatsService {
       const devices = JSON.parse(chat.secret_devices ?? '{}') as Record<string, string>;
       if (devices[userId] !== input.encrypted.senderDeviceId) throw forbidden('Секретный чат привязан к другому устройству');
       kind = 'encrypted';
+    } else if (chat.e2ee) {
+      // Сервер — слепой почтальон: открытый текст в зашифрованный чат не принимается никогда
+      if (!input.sealed || input.text || input.encrypted || input.kind) throw badRequest('Чат защищён сквозным шифрованием: сообщение нужно зашифровать на устройстве');
+      if (!planned) this.e2ee.assertSealed(userId, chatId, input.sealed);
+      if (input.mediaIds.length) this.media.assertOwned(userId, input.mediaIds);
+      kind = 'encrypted';
+      if (input.poll) {
+        // Вопрос и варианты — внутри шифротекста; серверу достаются только номера вариантов для подсчёта
+        if (chat.type !== 'group') throw badRequest('Опросы можно создавать в группах и каналах');
+        if (input.poll.question !== '·' || input.poll.options.some((o, i) => o !== String(i + 1))) throw badRequest('Текст опроса нужно зашифровать');
+        subtype = 'poll';
+      }
     } else {
+      if (input.sealed) throw badRequest('Этот чат без сквозного шифрования');
       if (input.encrypted) throw badRequest('Шифрованные сообщения допустимы только в секретных чатах');
       if (input.mediaIds.length) {
         const rows = this.media.assertOwned(userId, input.mediaIds);
@@ -1018,15 +1050,17 @@ export class ChatsService {
         subtype,
         poll_id: pollId,
         silent: input.silent ? 1 : 0,
-        text: input.poll ? input.poll.question : input.text || null,
+        text: input.sealed ? null : input.poll ? input.poll.question : input.text || null,
         reply_to_id: input.replyToId ?? null,
-        ciphertext: input.encrypted?.ciphertext ?? null,
-        iv: input.encrypted?.iv ?? null,
-        sender_device_id: input.encrypted?.senderDeviceId ?? null,
+        ciphertext: (input.sealed ?? input.encrypted)?.ciphertext ?? null,
+        iv: (input.sealed ?? input.encrypted)?.iv ?? null,
+        sender_device_id: (input.sealed ?? input.encrypted)?.senderDeviceId ?? null,
+        signature: input.sealed?.signature ?? null,
         expires_at: chat.ttl_seconds > 0 ? now + chat.ttl_seconds * 1000 : null,
         created_at: now,
       };
       this.insertMessage(msg, input.mediaIds);
+      if (input.sealed) this.e2ee.store(id, input.sealed);
       for (const uid of mentioned) {
         this.db.run('INSERT OR IGNORE INTO message_mentions (message_id, user_id, chat_id, seq) VALUES (:m, :u, :c, :s)', { m: id, u: uid, c: chatId, s: seq });
       }
@@ -1053,9 +1087,9 @@ export class ChatsService {
   private insertMessage(m: MessageRow, mediaIds: string[]): void {
     this.db.run(
       `INSERT INTO messages (id, chat_id, seq, sender_id, client_id, kind, subtype, poll_id, call_id, silent, text, reply_to_id,
-         forward_from_chat_id, forward_sender_name, ciphertext, iv, sender_device_id, expires_at, created_at, thread_root_id)
+         forward_from_chat_id, forward_sender_name, ciphertext, iv, sender_device_id, signature, expires_at, created_at, thread_root_id)
        VALUES (:id, :chat_id, :seq, :sender_id, :client_id, :kind, :subtype, :poll_id, :call_id, :silent, :text, :reply_to_id,
-         :forward_from_chat_id, :forward_sender_name, :ciphertext, :iv, :sender_device_id, :expires_at, :created_at, :thread_root_id)`,
+         :forward_from_chat_id, :forward_sender_name, :ciphertext, :iv, :sender_device_id, :signature, :expires_at, :created_at, :thread_root_id)`,
       {
         id: m.id,
         thread_root_id: m.thread_root_id,
@@ -1075,6 +1109,7 @@ export class ChatsService {
         ciphertext: m.ciphertext,
         iv: m.iv,
         sender_device_id: m.sender_device_id,
+        signature: m.signature,
         expires_at: m.expires_at,
         created_at: m.created_at,
       },
@@ -1089,7 +1124,8 @@ export class ChatsService {
     // DTO строится для каждого получателя отдельно (поле mine в реакциях, clientId)
     const forActor = this.messagesRepo.toDto([row], actorId)[0]!;
     for (const uid of ids) {
-      const dto = uid === actorId ? forActor : { ...forActor, clientId: null };
+      // У зашифрованного сообщения (и цитаты) каждому — только его конверты
+      const dto = uid === actorId ? forActor : forActor.sealed || forActor.replyTo?.sealed ? this.messagesRepo.toDto([row], uid)[0]! : { ...forActor, clientId: null };
       this.hub.sendToUser(uid, { t: 'message.new', chatId: row.chat_id, message: dto });
       if (uid !== actorId) this.notifications.pushCounters(uid);
     }
@@ -1134,7 +1170,7 @@ export class ChatsService {
     return { chat, member, msg };
   }
 
-  edit(userId: string, chatId: string, messageId: string, input: { text?: string; encrypted?: Message['encrypted'] }): Message {
+  edit(userId: string, chatId: string, messageId: string, input: { text?: string; encrypted?: Message['encrypted']; sealed?: SealedPayload }): Message {
     const { chat, msg } = this.ownMessage(userId, chatId, messageId);
     if (msg.sender_id !== userId || msg.kind === 'system') throw forbidden('Можно редактировать только свои сообщения');
     if (Date.now() - msg.created_at > EDIT_WINDOW_MS) throw forbidden('Сообщение можно редактировать в течение 48 часов');
@@ -1145,6 +1181,17 @@ export class ChatsService {
         iv: input.encrypted.iv,
         now: Date.now(),
         id: messageId,
+      });
+    } else if (chat.e2ee) {
+      const s = input.sealed;
+      if (!s || input.text) throw badRequest('Чат защищён сквозным шифрованием: изменение нужно зашифровать на устройстве');
+      this.e2ee.assertSealed(userId, chatId, s);
+      this.db.tx(() => {
+        this.db.run(
+          "UPDATE messages SET kind = 'encrypted', text = NULL, ciphertext = :ct, iv = :iv, sender_device_id = :d, signature = :sig, edited_at = :now WHERE id = :id",
+          { ct: s.ciphertext, iv: s.iv, d: s.senderDeviceId, sig: s.signature, now: Date.now(), id: messageId },
+        );
+        this.e2ee.store(messageId, s);
       });
     } else {
       if (!input.text) throw badRequest('Пустое сообщение');
@@ -1188,6 +1235,7 @@ export class ChatsService {
         'UPDATE messages SET deleted_at = :now, text = NULL, ciphertext = NULL, iv = NULL WHERE id = :id',
         { now: Date.now(), id: messageId },
       );
+      this.db.run('DELETE FROM message_keys WHERE message_id = :id', { id: messageId });
       this.db.run('DELETE FROM message_media WHERE message_id = :id', { id: messageId });
       this.db.run('DELETE FROM message_reactions WHERE message_id = :id', { id: messageId });
       this.db.run('DELETE FROM message_mentions WHERE message_id = :id', { id: messageId });
@@ -1252,6 +1300,7 @@ export class ChatsService {
       this.assertNotSystemChat(userId, targetId);
       const { chat: target, member } = this.access(targetId, userId);
       if (target.type === 'secret') throw badRequest('В секретный чат нельзя пересылать');
+      if (target.e2ee) throw badRequest('В зашифрованный чат сообщение пересылает само устройство');
       if (!this.canPost(target, member)) throw forbidden();
       const now = Date.now();
       const id = newId(now);
@@ -1311,7 +1360,7 @@ export class ChatsService {
 
   search(userId: string, chatId: string, q: string, limit = 50): Message[] {
     const { chat, member } = this.access(chatId, userId);
-    if (chat.type === 'secret') return []; // сервер не видит содержимое секретных чатов
+    if (chat.type === 'secret' || chat.e2ee) return []; // сервер не видит содержимое — поиск идёт на устройстве
     const rows = this.db.all<MessageRow>(
       `SELECT * FROM messages WHERE chat_id = :c AND deleted_at IS NULL AND seq > :cleared AND kind IN ('text', 'media')
          AND thread_root_id IS NULL AND text LIKE :q ESCAPE '\\'

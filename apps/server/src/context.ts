@@ -31,6 +31,7 @@ import { CommunitiesService } from './modules/communities/communities.service.js
 import { SpacesService } from './modules/spaces/spaces.service.js';
 import { StatsService } from './modules/stats/stats.service.js';
 import { LiveService } from './modules/live/live.service.js';
+import { E2eeService } from './modules/keys/e2ee.service.js';
 import { KeysService } from './modules/keys/keys.service.js';
 import { MediaService } from './modules/media/media.service.js';
 import { NotificationService } from './modules/notifications/notifications.service.js';
@@ -63,8 +64,9 @@ export function createServices(db: Db, config: Config, hub: RealtimeHub, storage
   const auth = new AuthService(db, config.secret, usersRepo, users, sessions, securityLog, notifications, hub, mail, emailCodes, config.publicOrigin);
   const polls = new PollsRepo(db, usersRepo);
   const callsRepo = new CallsRepo(db, usersRepo);
-  const messagesRepo = new MessagesRepo(db, usersRepo, media, polls, callsRepo);
-  const chats = new ChatsService(db, usersRepo, messagesRepo, policy, media, hub, notifications, keys, polls);
+  const e2ee = new E2eeService(db, securityLog);
+  const messagesRepo = new MessagesRepo(db, usersRepo, media, polls, callsRepo, e2ee);
+  const chats = new ChatsService(db, usersRepo, messagesRepo, policy, media, hub, notifications, keys, polls, e2ee, config.e2ee);
   // Служебный чат Sunnet, пошаговый вход и регистрация, дни рождения
   const system = new SystemService(db, chats);
   chats.setSystem(system);
@@ -74,7 +76,7 @@ export function createServices(db: Db, config: Config, hub: RealtimeHub, storage
   const birthdays = new Birthdays(db, system, notifications, mail, config.publicOrigin);
   const folders = new FoldersService(db);
   const invites = new InvitesService(db, chats, usersRepo, media, config.publicOrigin);
-  const scheduled = new ScheduledService(db, chats, media);
+  const scheduled = new ScheduledService(db, chats, media, e2ee);
   const calls = new CallsService(db, callsRepo, chats, usersRepo, policy, hub);
   const rooms = new RoomsService(db, usersRepo, policy, hub, chats);
   const posts = new PostsService(db, usersRepo, policy, media, notifications);
@@ -115,6 +117,7 @@ export function createServices(db: Db, config: Config, hub: RealtimeHub, storage
     notifications,
     users,
     keys,
+    e2ee,
     auth,
     system,
     flowStore,

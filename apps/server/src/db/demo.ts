@@ -244,49 +244,25 @@ export async function seedDemo(db: Db, config: Config): Promise<boolean> {
       let cid = 0;
       const say = (u: string, chatId: string, text: string, replyToId?: string) => {
         tick(2);
+        // Личные чаты и группы сквозные: сервер не может написать в них даже демо-сообщение
+        if (s.chats.isE2ee(chatId)) return null;
         return s.chats.send(users[u]!.id, chatId, { clientId: `seed-${String(cid++).padStart(8, '0')}`, text, mediaIds: [], replyToId });
       };
 
       clock = realNow() - 2 * 24 * 3600 * 1000;
-      const dmAlice = s.chats.getOrCreateDirect(users.sasha!.id, users.alice!.id);
-      say('sasha', dmAlice.id, 'Привет! Как тебе новый Sunnet?');
-      const a1 = say('alice', dmAlice.id, 'Привет! Очень нравится, особенно что фото и чаты в одном месте 📸');
-      say('alice', dmAlice.id, 'А секретные чаты правда шифруются на устройстве?');
-      say('sasha', dmAlice.id, 'Да! Ключи создаются в браузере, сервер видит только шифротекст. Попробуй: профиль → «Секретный чат» 🔐', a1.id);
-      const lastAlice = say('alice', dmAlice.id, 'Супер, вечером попробую. Скину фотки со съёмки!');
-      s.chats.react(users.sasha!.id, dmAlice.id, lastAlice.id, '❤️');
-      const photo = await upload(users.alice!.id, 'photo-7.jpg');
-      tick(3);
-      s.chats.send(users.alice!.id, dmAlice.id, { clientId: 'seed-photo-0000001', text: 'Вот одна из них', mediaIds: [photo.id] });
-
-      const dmBoris = s.chats.getOrCreateDirect(users.boris!.id, users.sasha!.id);
-      say('boris', dmBoris.id, 'Саш, глянул миграции — всё ок. Добавил индекс на сообщения по сроку жизни.');
-      say('sasha', dmBoris.id, 'Отлично, спасибо! Тесты зелёные?');
-      say('boris', dmBoris.id, 'Все 20 проходят ✅ Включая CSRF и блокировку перебора');
-
-      const team = s.chats.createGroup(users.sasha!.id, {
+      s.chats.getOrCreateDirect(users.sasha!.id, users.alice!.id);
+      s.chats.getOrCreateDirect(users.sasha!.id, users.boris!.id);
+      s.chats.createGroup(users.sasha!.id, {
         title: 'Команда Sunnet',
-        description: 'Рабочий чат команды',
+        description: '',
         memberIds: [users.boris!.id, users.elena!.id, users.kirill!.id, users.nikita!.id],
       });
-      say('sasha', team.id, 'Всем привет! Здесь обсуждаем запуск 🚀');
-      say('elena', team.id, 'Закинула макеты новой навигации — дерево разделов слева + быстрый поиск по Ctrl+K');
-      say('boris', team.id, 'API для чатов готово: личные, группы, каналы, секретные. Реакции и пересылка тоже.');
-      const k = say('kirill', team.id, 'Проверил на телефоне — нижняя панель вкладок удобная 👍');
-      s.chats.react(users.elena!.id, team.id, k.id, '🔥');
-      s.chats.react(users.sasha!.id, team.id, k.id, '🔥');
-      say('nikita', team.id, 'Когда добавим звонки?');
-      say('sasha', team.id, 'Звонки — следующий этап (WebRTC). Фундамент под них уже заложен 😉');
-      s.chats.pin(users.sasha!.id, team.id, k.id);
-
-      const travel = s.chats.createGroup(users.maria!.id, { title: 'Путешествия 2026 ✈️', description: '', memberIds: [users.sasha!.id, users.lena!.id] });
-      say('maria', travel.id, 'Куда едем летом? Предлагаю Алтай');
-      say('lena', travel.id, 'Я за! Только без палаток 😅');
+      s.chats.createGroup(users.maria!.id, { title: 'Путешествия 2026 ✈️', description: '', memberIds: [users.sasha!.id, users.lena!.id] });
 
       const news = s.chats.createChannel(users.sunnet_team!.id, { title: 'Sunnet Новости', description: 'Официальный канал: обновления и советы по безопасности', handle: 'sunnet_news', isPublic: true });
       for (const u of names) if (u !== 'sunnet_team') s.chats.join(users[u]!.id, news.id);
       say('sunnet_team', news.id, '🎉 Sunnet открыт: чаты и звонки, каналы, лента, Reels, компании и сообщества.');
-      say('sunnet_team', news.id, '🔐 Новое: секретные чаты со сквозным шифрованием (ECDH P-256 + AES-GCM). Ключи не покидают ваше устройство.');
+      say('sunnet_team', news.id, '🔐 Новое: сквозное шифрование чатов по протоколу Signal. Ключи не покидают ваше устройство.');
       say('sunnet_team', news.id, '🛡 Советуем включить 2FA и проверить список активных сеансов в настройках безопасности.');
 
       const code = s.chats.createChannel(users.boris!.id, { title: 'Код и кофе ☕', description: 'Заметки бэкенд-разработчика', handle: 'code_coffee', isPublic: true });

@@ -2,6 +2,7 @@
  * Полноэкранный просмотр историй: прогресс, тапы влево/вправо, пауза удержанием,
  * реакции, ответ в личку, просмотры и реакции для автора, «В Актуальное».
  */
+import { sendMessage } from '../../shared/crypto/signal';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router';
@@ -159,7 +160,7 @@ export function StoryViewer({
     try {
       const chat = await api.post<ChatSummary>('/chats/direct', { userId: story.author.id });
       const quote = story.text ? `«${story.text}»` : story.media.kind === 'video' ? 'видео' : 'фото';
-      await api.post(`/chats/${chat.id}/messages`, { clientId: `s${randomId(12)}`, text: `↩️ Ответ на историю (${quote}):\n${text}` });
+      await sendMessage(chat.id, { clientId: `s${randomId(12)}`, text: `↩️ Ответ на историю (${quote}):\n${text}` });
       toast({ text: 'Ответ отправлен в личные сообщения', kind: 'success' });
     } catch (e) {
       toast({ text: errorMessage(e), kind: 'error' });

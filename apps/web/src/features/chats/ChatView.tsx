@@ -31,6 +31,7 @@ import { api, errorMessage } from '../../shared/api/client';
 import { qk, queryClient } from '../../shared/api/query';
 import { callChat } from '../../shared/calls/room';
 import { encryptMessage } from '../../shared/crypto/e2e';
+import { editMessage, scheduleMessage, sendMessage, type Outgoing } from '../../shared/crypto/signal';
 import { playSound } from '../../shared/lib/sounds';
 import { realtime } from '../../shared/realtime/socket';
 import { useRealtime } from '../../shared/stores/realtime';
@@ -49,15 +50,7 @@ import { CommentsDialog, useViewTracker } from './channel';
 import { rememberPlaintext, useSecretChat } from './secret';
 import { useChatUi } from './store';
 
-type PendingBody = {
-  clientId: string;
-  text?: string;
-  mediaIds: string[];
-  replyToId?: string;
-  encrypted?: EncryptedPayload;
-  kind?: 'voice' | 'round';
-  silent?: boolean;
-};
+type PendingBody = Outgoing & { encrypted?: EncryptedPayload };
 const pending = new Map<string, PendingBody>();
 
 /** Дополнительные кнопки в шапке чата (например, «Участники» в компании). */
@@ -215,7 +208,9 @@ export function ChatView({ chatIdOverride, onOpened, onForgotten }: {
     async (body: PendingBody) => {
       pending.set(body.clientId, body);
       try {
-        const msg = await api.post<Message>(`/chats/${chatId}/messages`, body);
+        const msg = body.encrypted
+          ? await api.post<Message>(`/chats/${chatId}/messages`, { clientId: body.clientId, encrypted: body.encrypted, replyToId: body.replyToId })
+          : await sendMessage(chatId, body);
         pending.delete(body.clientId);
         onIncomingMessage(msg, me.id);
         playSound('sent');
@@ -266,6 +261,7 @@ export function ChatView({ chatIdOverride, onOpened, onForgotten }: {
         forwardedFrom: null,
         reactions: [],
         encrypted: encrypted ?? null,
+        sealed: null,
         editedAt: null,
         deletedAt: null,
         expiresAt: null,
@@ -281,7 +277,7 @@ export function ChatView({ chatIdOverride, onOpened, onForgotten }: {
       await deliver({
         clientId,
         text: encrypted ? undefined : data.text || undefined,
-        mediaIds: data.mediaIds,
+        media: data.media,
         replyToId: data.replyTo?.id,
         encrypted,
         kind: data.kind,
@@ -295,13 +291,11 @@ export function ChatView({ chatIdOverride, onOpened, onForgotten }: {
     async (msg: LocalMessage, text: string) => {
       setEditing(null);
       try {
-        let body: Record<string, unknown> = { text };
         if (chat?.type === 'secret' && secret.status === 'ready') {
-          body = { encrypted: await encryptMessage(chat.id, secret.key, text) };
+          const encrypted = await encryptMessage(chat.id, secret.key, text);
           rememberPlaintext(msg.id, text);
-        }
-        const updated = await api.patch<Message>(`/chats/${chatId}/messages/${msg.id}`, body);
-        upsertMessage(chatId, updated);
+          upsertMessage(chatId, await api.patch<Message>(`/chats/${chatId}/messages/${msg.id}`, { encrypted }));
+        } else upsertMessage(chatId, await editMessage(chatId, msg, text));
       } catch (e) {
         toast({ text: errorMessage(e), kind: 'error' });
       }
@@ -605,18 +599,12 @@ export function ChatView({ chatIdOverride, onOpened, onForgotten }: {
           }}
           secret={chat.type === 'secret'}
           onPoll={async (poll: PollInput) => {
-            const msg = await api.post<Message>(`/chats/${chatId}/messages`, { clientId: `p${randomId(12)}`, poll });
+            const msg = await sendMessage(chatId, { clientId: `p${randomId(12)}`, poll });
             upsertMessage(chatId, msg);
             scrollToBottom();
           }}
           onSchedule={async (d, at) => {
-            await api.post(`/chats/${chatId}/scheduled`, {
-              text: d.text || undefined,
-              mediaIds: d.mediaIds,
-              replyToId: d.replyTo?.id,
-              silent: !!d.silent,
-              sendAt: at.toISOString(),
-            });
+            await scheduleMessage(chatId, { text: d.text || undefined, media: d.media, replyToId: d.replyTo?.id, silent: d.silent }, at);
             void queryClient.invalidateQueries({ queryKey: scheduledKey(chatId) });
             toast({ text: `Сообщение будет отправлено ${fullDate(at.toISOString())}`, kind: 'success' });
             setReplyTo(null);

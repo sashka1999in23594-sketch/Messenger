@@ -3,6 +3,7 @@
  * (на телефоне — снизу, мышью — обычное меню), «Поделиться» с отправкой
  * в личку и QR-кодом, вкладки с подчёркиванием, «потяните, чтобы обновить».
  */
+import { sendMessage } from '../../shared/crypto/signal';
 import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { NavLink } from 'react-router';
@@ -175,7 +176,7 @@ export async function copyLink(path: string) {
 /** Отправить ссылку человеку в личные сообщения. */
 async function sendTo(user: UserSummary, text: string) {
   const chat = await api.post<ChatSummary>('/chats/direct', { userId: user.id });
-  await api.post(`/chats/${chat.id}/messages`, { clientId: `sh${randomId(12)}`, text });
+  await sendMessage(chat.id, { clientId: `sh${randomId(12)}`, text });
 }
 
 function QrImage({ url }: { url: string }) {

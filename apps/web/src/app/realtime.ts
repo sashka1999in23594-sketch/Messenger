@@ -9,6 +9,7 @@ import { useSession } from '../shared/stores/session';
 import { toast } from '../shared/stores/ui';
 import { handleCallEvent, hangup, restoreIncomingCall, useCall } from '../shared/calls/engine';
 import { handleRoomEvent, leaveRoom, restoreRoom, useRoom } from '../shared/calls/room';
+import { startE2ee } from '../shared/crypto/signal';
 import { beacon } from '../shared/api/client';
 import { desktopNotify, playSound } from '../shared/lib/sounds';
 import { isQuietNow, usePrefs } from '../shared/stores/prefs';
@@ -139,6 +140,7 @@ let started = false;
 export function startRealtime(): void {
   if (started) return;
   started = true;
+  startE2ee();
   realtime.on(handle);
   // После обрыва связи догружаем пропущенное
   realtime.onReconnect(() => {

@@ -4,9 +4,10 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { Check, Search } from 'lucide-react';
 import type { ChatSummary, Message, UserSummary } from '@omni/shared';
 import { api, errorMessage } from '../../shared/api/client';
-import { flatPages, qk, useCursorList } from '../../shared/api/query';
+import { flatPages, qk, queryClient, useCursorList } from '../../shared/api/query';
+import { forwardMessage, searchMessages } from '../../shared/crypto/signal';
 import { useDebounced } from '../../shared/hooks';
-import { clockTime, dayLabel, plural } from '../../shared/lib/format';
+import { clockTime, dayLabel, plural, randomId } from '../../shared/lib/format';
 import { ChatAvatar } from './ChatList';
 import { toast } from '../../shared/stores/ui';
 import { Avatar, Button, EmptyState, Modal, RichText, Spinner, UserName } from '../../shared/ui';
@@ -27,8 +28,9 @@ export function ForwardDialog({ chatId, message, messages, onClose }: { chatId: 
   );
   const send = useMutation({
     mutationFn: async () => {
+      const from = await queryClient.fetchQuery({ queryKey: qk.chat(chatId), queryFn: () => api.get<ChatSummary>(`/chats/${chatId}`), staleTime: 60_000 });
       // По порядку, чтобы в чате-получателе сообщения шли как в оригинале
-      for (const m of [...list_].sort((a, b) => a.seq - b.seq)) await api.post<{ items: Message[] }>(`/chats/${chatId}/messages/${m.id}/forward`, { toChatIds: picked });
+      for (const m of [...list_].sort((a, b) => a.seq - b.seq)) await forwardMessage(from, m, picked, () => `f${randomId(12)}`);
     },
     onSuccess: () => {
       const what = list_.length > 1 ? `${list_.length} ${plural(list_.length, 'сообщение', 'сообщения', 'сообщений')}` : 'Сообщение';
@@ -77,7 +79,7 @@ export function InChatSearch({ chatId, onClose, onJump }: { chatId: string; onCl
   const debounced = useDebounced(q.trim(), 300);
   const res = useQuery({
     queryKey: ['chat-search', chatId, debounced],
-    queryFn: () => api.get<{ items: Message[] }>(`/chats/${chatId}/search?q=${encodeURIComponent(debounced)}`),
+    queryFn: async () => ({ items: await searchMessages(chatId, debounced) }),
     enabled: debounced.length > 0,
   });
   return (

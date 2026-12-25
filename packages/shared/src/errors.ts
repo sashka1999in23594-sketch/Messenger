@@ -20,6 +20,8 @@ export const ErrorCode = {
   MailUnavailable: 'MAIL_UNAVAILABLE',
   /** Шаги входа или регистрации устарели — начните заново */
   FlowExpired: 'FLOW_EXPIRED',
+  /** Состав устройств чата изменился — сообщение нужно зашифровать заново */
+  DevicesChanged: 'DEVICES_CHANGED',
   Internal: 'INTERNAL_ERROR',
 } as const;
 
@@ -37,6 +39,7 @@ export interface ApiErrorBody {
 }
 
 export const ERROR_MESSAGES: Record<ErrorCode, string> = {
+  DEVICES_CHANGED: 'Состав устройств в чате изменился — отправьте ещё раз',
   VALIDATION_ERROR: 'Проверьте правильность заполнения полей',
   UNAUTHORIZED: 'Нужно войти в аккаунт',
   FORBIDDEN: 'Недостаточно прав',

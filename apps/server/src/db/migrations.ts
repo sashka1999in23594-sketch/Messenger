@@ -1271,4 +1271,50 @@ CREATE TABLE story_drafts (
 CREATE INDEX story_drafts_author ON story_drafts(author_id, updated_at DESC);
 `,
   },
+  {
+    version: '030_e2ee',
+    sql: `
+CREATE TABLE e2ee_devices (
+  id              TEXT PRIMARY KEY,
+  user_id         TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  registration_id INTEGER NOT NULL,
+  identity_key    TEXT NOT NULL,
+  signed_prekey   TEXT NOT NULL,
+  label           TEXT NOT NULL DEFAULT '',
+  created_at      INTEGER NOT NULL,
+  last_seen_at    INTEGER NOT NULL,
+  revoked_at      INTEGER
+);
+CREATE INDEX e2ee_devices_user ON e2ee_devices(user_id, revoked_at);
+CREATE TABLE e2ee_prekeys (
+  device_id  TEXT NOT NULL REFERENCES e2ee_devices(id) ON DELETE CASCADE,
+  key_id     INTEGER NOT NULL,
+  public_key TEXT NOT NULL,
+  PRIMARY KEY (device_id, key_id)
+) WITHOUT ROWID;
+CREATE TABLE message_keys (
+  message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+  device_id  TEXT NOT NULL REFERENCES e2ee_devices(id) ON DELETE CASCADE,
+  type       INTEGER NOT NULL,
+  body       TEXT NOT NULL,
+  from_device TEXT,
+  PRIMARY KEY (message_id, device_id)
+) WITHOUT ROWID;
+ALTER TABLE messages ADD COLUMN signature TEXT;
+ALTER TABLE scheduled_messages ADD COLUMN sealed TEXT;
+-- Личные чаты, группы и «Избранное» принимают только шифротекст. Каналы публичны, чат Sunnet пишет сам сервер
+ALTER TABLE chats ADD COLUMN e2ee INTEGER NOT NULL DEFAULT 0;
+UPDATE chats SET e2ee = 1 WHERE type IN ('direct', 'group', 'saved')
+  AND NOT EXISTS (SELECT 1 FROM chat_members m JOIN users u ON u.id = m.user_id WHERE m.chat_id = chats.id AND u.is_system = 1);
+`,
+  },
+  {
+    version: '031_session_rotation',
+    sql: `
+ALTER TABLE sessions ADD COLUMN prev_token_hash TEXT;
+ALTER TABLE sessions ADD COLUMN rotated_at INTEGER;
+ALTER TABLE sessions ADD COLUMN fingerprint TEXT;
+CREATE INDEX sessions_prev_token ON sessions(prev_token_hash) WHERE prev_token_hash IS NOT NULL;
+`,
+  },
 ];

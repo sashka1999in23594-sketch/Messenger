@@ -1,10 +1,11 @@
-import type { ChatRole, ChatType, Message, MessageKind, MessagePreview } from '@omni/shared';
+import type { ChatRole, ChatType, E2eeEnvelope, SealedMessage, Message, MessageKind, MessagePreview } from '@omni/shared';
 import { excerpt } from '@omni/shared';
 import type { Db } from '../../db/index.js';
 import { Db as DbClass, iso, isoOrNull } from '../../db/index.js';
 import type { CallsRepo } from '../calls/calls.repo.js';
 import type { MediaService } from '../media/media.service.js';
 import type { UsersRepo } from '../users/users.repo.js';
+import type { E2eeService } from '../keys/e2ee.service.js';
 import type { PollsRepo } from './polls.repo.js';
 
 export interface ChatRow {
@@ -30,6 +31,7 @@ export interface ChatRow {
   ttl_seconds: number;
   slow_mode_sec: number;
   secret_devices: string | null;
+  e2ee: number;
   member_count: number;
   created_at: number;
   updated_at: number;
@@ -70,6 +72,7 @@ export interface MessageRow {
   ciphertext: string | null;
   iv: string | null;
   sender_device_id: string | null;
+  signature: string | null;
   edited_at: number | null;
   deleted_at: number | null;
   expires_at: number | null;
@@ -87,6 +90,7 @@ export class MessagesRepo {
     private readonly media: MediaService,
     private readonly polls: PollsRepo,
     private readonly calls: CallsRepo,
+    private readonly e2ee: E2eeService,
   ) {}
 
   /** Вид сообщения для клиента: подвид важнее базового вида. */
@@ -98,7 +102,23 @@ export class MessagesRepo {
     return this.db.get<MessageRow>('SELECT * FROM messages WHERE id = :id', { id });
   }
 
-  preview(row: MessageRow | undefined | null, senderName?: string | null): MessagePreview | null {
+  private sealed(r: MessageRow, keys: E2eeEnvelope[] | undefined, senderKeys: Map<string, string>): SealedMessage | null {
+    if (r.kind !== 'encrypted' || !r.ciphertext || !r.iv || !r.sender_device_id || !r.signature) return null;
+    return {
+      v: 2,
+      ciphertext: r.ciphertext,
+      iv: r.iv,
+      senderDeviceId: r.sender_device_id,
+      senderKey: senderKeys.get(r.sender_device_id) ?? '',
+      signature: r.signature,
+      keys: keys ?? [],
+      chatId: r.chat_id,
+      senderId: r.sender_id,
+    };
+  }
+
+  /** Краткий вид сообщения: у зашифрованного — шифротекст с конвертами зрителя, прочитает его только устройство. */
+  preview(row: MessageRow | undefined | null, viewerId: string, senderName?: string | null): MessagePreview | null {
     if (!row || row.deleted_at) return null;
     return {
       id: row.id,
@@ -107,6 +127,7 @@ export class MessagesRepo {
       kind: MessagesRepo.kindOf(row),
       text: row.kind === 'encrypted' ? null : excerpt(row.text, 140) || null,
       createdAt: iso(row.created_at),
+      sealed: row.signature ? this.sealed(row, this.e2ee.keysFor(viewerId, [row.id]).get(row.id), this.e2ee.identityKeys([row.sender_device_id])) : null,
     };
   }
 
@@ -150,6 +171,9 @@ export class MessagesRepo {
     }
 
     const polls = this.polls.dtos(rows.map((r) => r.poll_id).filter((v): v is string => !!v), viewerId);
+    const locked = rows.filter((r) => r.signature);
+    const keys = this.e2ee.keysFor(viewerId, locked.map((r) => r.id));
+    const senderKeys = this.e2ee.identityKeys(locked.map((r) => r.sender_device_id));
     const calls = this.calls.dtos(rows.map((r) => r.call_id).filter((v): v is string => !!v));
 
     return rows.map((r) => {
@@ -166,13 +190,14 @@ export class MessagesRepo {
         poll: r.poll_id ? (polls.get(r.poll_id) ?? null) : null,
         call: r.call_id ? (calls.get(r.call_id) ?? null) : null,
         silent: r.silent === 1,
-        replyTo: reply ? this.preview(reply, reply.sender_id ? replySenders.get(reply.sender_id)?.displayName : null) : null,
+        replyTo: reply ? this.preview(reply, viewerId, reply.sender_id ? replySenders.get(reply.sender_id)?.displayName : null) : null,
         forwardedFrom: r.forward_sender_name ? { chatId: r.forward_from_chat_id, senderName: r.forward_sender_name } : null,
         reactions: reactionsBy.get(r.id) ?? [],
         encrypted:
-          r.kind === 'encrypted' && r.ciphertext && r.iv && r.sender_device_id
+          r.kind === 'encrypted' && !r.signature && r.ciphertext && r.iv && r.sender_device_id
             ? { ciphertext: r.ciphertext, iv: r.iv, senderDeviceId: r.sender_device_id }
             : null,
+        sealed: this.sealed(r, keys.get(r.id), senderKeys),
         editedAt: isoOrNull(r.edited_at),
         deletedAt: isoOrNull(r.deleted_at),
         expiresAt: isoOrNull(r.expires_at),

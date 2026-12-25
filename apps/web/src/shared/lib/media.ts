@@ -5,6 +5,7 @@
  *  • для видео считываются длительность/размеры и снимается кадр-обложка.
  */
 import { uploadFile, type UploadOptions } from '../api/client';
+import { dataUrl, uploadSealed } from '../crypto/signal';
 import type { MediaItem } from '@omni/shared';
 
 const MAX_SIDE = 2560;
@@ -77,8 +78,22 @@ export function readVideoMeta(file: File, at = 1): Promise<VideoMeta> {
   });
 }
 
+/** То же для зашифрованного чата: файл закрывается на устройстве, обложка едет внутри сообщения. */
+async function uploadAnySealed(file: File, opts: Pick<UploadOptions, 'onProgress' | 'signal'>): Promise<MediaItem> {
+  if (file.type.startsWith('image/')) {
+    const img = await prepareImage(file).catch(() => null);
+    if (img) return uploadSealed(img.blob, img.name, { kind: 'image', width: img.width, height: img.height }, opts);
+  }
+  if (file.type.startsWith('video/')) {
+    const meta = await readVideoMeta(file);
+    return uploadSealed(file, file.name, { kind: 'video', width: meta.width, height: meta.height, durationSec: meta.duration, posterUrl: await dataUrl(meta.poster) }, opts);
+  }
+  return uploadSealed(file, file.name, { kind: file.type.startsWith('audio/') ? 'audio' : 'file' }, opts);
+}
+
 /** Полный цикл загрузки файла любого типа (с обработкой фото и обложкой для видео). */
-export async function uploadAny(file: File, opts: Pick<UploadOptions, 'onProgress' | 'signal'> = {}): Promise<MediaItem> {
+export async function uploadAny(file: File, opts: Pick<UploadOptions, 'onProgress' | 'signal'> & { sealed?: boolean } = {}): Promise<MediaItem> {
+  if (opts.sealed) return uploadAnySealed(file, opts);
   if (file.type.startsWith('image/')) {
     const img = await prepareImage(file);
     return uploadFile(img.blob, img.name, { ...opts, width: img.width, height: img.height });

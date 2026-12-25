@@ -42,6 +42,8 @@ import { useChatUi } from './store';
 import { Avatar, Button, IconButton, Input, Lightbox, Menu, Modal, Notice, ReportDialog, RichText, Segmented, SettingRow, Switch, Textarea, UserName, useMenu, Verified } from '../../shared/ui';
 import { BanDialog, BansDialog } from './channel';
 import { patchChat } from './cache';
+import { chatMedia } from '../../shared/crypto/signal';
+import { useOpenMedia } from '../../shared/crypto/useSealed';
 import { useSecretChat } from './secret';
 import { UserPicker } from './dialogs';
 import { AddToFolderDialog } from './folders';
@@ -316,7 +318,7 @@ export function ChatInfo({ chatId, onClose }: { chatId: string; onClose: () => v
   });
   const mediaQ = useQuery({
     queryKey: ['chat-media', chatId],
-    queryFn: () => api.get<{ items: { messageId: string; media: MediaItem }[] }>(`/chats/${chatId}/media?limit=60`),
+    queryFn: () => chatMedia(chatId),
     enabled: !!chat && chat.type !== 'secret' && !!chat.role,
   });
   const mute = useMutation({
@@ -324,7 +326,7 @@ export function ChatInfo({ chatId, onClose }: { chatId: string; onClose: () => v
     onSuccess: (c) => patchChat(chatId, () => c),
   });
   if (!chat) return null;
-  const media = (mediaQ.data?.items ?? []).map((i) => i.media).filter((m) => m.kind === 'image' || m.kind === 'video');
+  const media = useOpenMedia((mediaQ.data ?? []).filter((m) => m.kind === 'image' || m.kind === 'video'));
   const showTabs = isGroupish && (chat.type === 'group' || isAdmin);
 
   const presenceText = chat.system

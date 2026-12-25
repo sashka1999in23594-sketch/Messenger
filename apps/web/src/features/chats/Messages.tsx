@@ -35,6 +35,8 @@ import { clockTime, cn, compactNumber, dayLabel, isJumboEmoji, plural } from '..
 import { usePrefs } from '../../shared/stores/prefs';
 import { useInfiniteScroll } from '../../shared/hooks';
 import type { LocalMessage } from './cache';
+import { useOpenMedia } from '../../shared/crypto/useSealed';
+import { saveSealedToDesk } from '../desktop/cloud';
 import { useDecrypted, type SecretState } from './secret';
 
 export interface MessageActions {
@@ -71,6 +73,21 @@ function Ticks({ msg, chat }: { msg: LocalMessage; chat: ChatSummary }) {
   if (msg.local?.status === 'failed') return <AlertCircle size={14} style={{ color: 'var(--danger)' }} aria-label="не отправлено" />;
   if (chat.type === 'channel' || chat.type === 'saved') return <Check size={15} />;
   return msg.seq <= chat.peerReadSeq ? <CheckCheck size={16} className="bubble__ticks--read" aria-label="прочитано" /> : <Check size={16} aria-label="доставлено" />;
+}
+
+const LOCK_TEXT = {
+  'no-key': 'Прочитать можно на устройстве, где вы были раньше',
+  'bad-signature': 'Подпись не совпала — сообщение скрыто',
+  broken: 'Не удалось расшифровать',
+} as const;
+
+/** Сообщение, которое это устройство открыть не может. */
+function LockedBody({ reason }: { reason: keyof typeof LOCK_TEXT }) {
+  return (
+    <span className="secret-text--locked row gap-1" style={{ display: 'inline-flex' }}>
+      <Lock size={13} /> {LOCK_TEXT[reason]}
+    </span>
+  );
 }
 
 function SecretBody({ msg, chat, secret }: { msg: LocalMessage; chat: ChatSummary; secret: SecretState }) {
@@ -263,7 +280,8 @@ const Bubble = memo(function Bubble({ msg, chat, myId, grouped, groupedNext, sec
   const showSender = !out && !grouped && chat.type === 'group';
   const showAvatar = !out && chat.type === 'group';
   const special = msg.kind === 'voice' || msg.kind === 'round' || msg.kind === 'poll' || msg.kind === 'call';
-  const hasMedia = msg.media.length > 0 && !special;
+  const media = useOpenMedia(msg.media);
+  const hasMedia = media.length > 0 && !special;
   const secretPlain = useDecrypted(chat.id, msg.id, msg.clientId, msg.encrypted, secret).text;
   const plain = msg.kind === 'encrypted' ? secretPlain : msg.text;
   const isAdmin = chat.role === 'owner' || chat.role === 'admin';
@@ -272,7 +290,7 @@ const Bubble = memo(function Bubble({ msg, chat, myId, grouped, groupedNext, sec
   const mediaOnly = hasMedia && !plain && !msg.replyTo && !msg.forwardedFrom;
   const canEdit = mine && !msg.local && Date.now() - Date.parse(msg.createdAt) < EDIT_WINDOW && (msg.kind === 'text' || (msg.kind === 'encrypted' && secretPlain !== null));
   const canPin = !msg.local && msg.kind !== 'call' && (chat.type === 'direct' || chat.type === 'saved' || chat.type === 'secret' || isAdmin);
-  const canForward = chat.type !== 'secret' && !msg.local && msg.kind !== 'poll' && msg.kind !== 'call';
+  const canForward = chat.type !== 'secret' && !msg.local && !msg.lock && msg.kind !== 'poll' && msg.kind !== 'call';
   const canReact = !msg.local && !!chat.role && msg.kind !== 'system';
   const canSwipeReply = !msg.local && !post && !selecting && !!chat.role && msg.kind !== 'system' && !chat.system;
   const pinned = chat.pinnedMessage?.id === msg.id;
@@ -483,17 +501,18 @@ const Bubble = memo(function Bubble({ msg, chat, myId, grouped, groupedNext, sec
               </span>
             </button>
           )}
-          {hasMedia && <MediaGrid media={msg.media} onSaveFile={chat.role && chat.type !== 'secret' && !msg.local ? (file) => {
+          {hasMedia && <MediaGrid media={media} onSaveFile={chat.role && chat.type !== 'secret' && !msg.local ? (file) => {
+            if (file.seal) return void saveSealedToDesk(file);
             void api.post('/desk/items/from-message', { chatId: chat.id, messageId: msg.id, mediaId: file.id })
               .then(() => { void queryClient.invalidateQueries({ queryKey: ['desk-items'] }); toast('Файл сохранён на рабочий стол'); })
               .catch((error) => toast({ text: errorMessage(error), kind: 'error' }));
           } : undefined} />}
-          {msg.kind === 'voice' && msg.media[0] && <VoiceMessage media={msg.media[0]} out={out} />}
-          {msg.kind === 'round' && msg.media[0] && <RoundMessage media={msg.media[0]} />}
+          {msg.kind === 'voice' && media[0] && <VoiceMessage media={media[0]} out={out} />}
+          {msg.kind === 'round' && media[0] && <RoundMessage media={media[0]} />}
           {msg.kind === 'poll' && msg.poll && <PollMessage message={msg} canClose={out || isAdmin} />}
           {msg.kind === 'call' && msg.call && <CallMessage call={msg.call} myId={myId} onCallBack={actions.callBack} />}
           {chat.system && msg.text && <SystemCode text={msg.text} />}
-          {msg.kind === 'encrypted' ? <SecretBody msg={msg} chat={chat} secret={secret} /> : !special && msg.text && <RichText text={msg.text} className="bubble__text" />}
+          {msg.lock ? <LockedBody reason={msg.lock} /> : msg.kind === 'encrypted' ? <SecretBody msg={msg} chat={chat} secret={secret} /> : !special && msg.text && <RichText text={msg.text} className="bubble__text" />}
           {!post && (
             <span className="bubble__meta">
               {msg.silent && out && <BellOff size={11} aria-label="без звука" />}

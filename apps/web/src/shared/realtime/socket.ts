@@ -3,6 +3,7 @@
  * heartbeat, восстановление после сна вкладки/смены сети. Обработку событий
  * регистрирует слой приложения (app/realtime.ts).
  */
+import { openDeep } from '../crypto/signal';
 import { WS_PATH, type ClientEvent, type ServerEvent } from '@omni/shared';
 import { useRealtime } from '../stores/realtime';
 
@@ -59,7 +60,7 @@ class RealtimeClient {
       } catch {
         return;
       }
-      this.handlers.forEach((h) => h(event));
+      this.deliver(event);
     };
     ws.onclose = (e) => {
       if (this.ping) clearInterval(this.ping);
@@ -71,6 +72,20 @@ class RealtimeClient {
       this.attempts++;
       this.timer = setTimeout(() => this.connect(), delay);
     };
+  }
+
+  private queue: Promise<unknown> | null = null;
+  /** Зашифрованные сообщения сначала открываются; порядок событий при этом сохраняется. */
+  private deliver(event: ServerEvent): void {
+    const emit = () => this.handlers.forEach((h) => h(event));
+    if (!this.queue && !JSON.stringify(event).includes('"sealed":{')) return emit();
+    const job = (this.queue ?? Promise.resolve())
+      .then(() => openDeep(event))
+      .then(emit, emit)
+      .finally(() => {
+        if (this.queue === job) this.queue = null;
+      });
+    this.queue = job;
   }
 
   private reconnectNow(): void {

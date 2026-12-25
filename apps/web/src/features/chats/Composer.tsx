@@ -1,3 +1,4 @@
+import { dataUrl, uploadSealed } from '../../shared/crypto/signal';
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { BarChart3, BellOff, CalendarClock, Check, FileText, Image, Keyboard, Lock, Mic, Paperclip, Pencil, Plus, Reply, SendHorizontal, Smile, Trash2, Video, X } from 'lucide-react';
@@ -46,7 +47,7 @@ function mentionAt(text: string, caret: number): { start: number; query: string 
 }
 
 /** Запись видео-кружка: круглое превью с прогрессом. */
-function RoundRecorder({ chatId, onDone, onCancel }: { chatId: string; onDone: (media: MediaItem) => void; onCancel: () => void }) {
+function RoundRecorder({ chatId, sealed, onDone, onCancel }: { chatId: string; sealed: boolean; onDone: (media: MediaItem) => void; onCancel: () => void }) {
   const rec = useRecorder('round');
   const video = useRef<HTMLVideoElement>(null);
   const [uploading, setUploading] = useState(false);
@@ -79,8 +80,8 @@ function RoundRecorder({ chatId, onDone, onCancel }: { chatId: string; onDone: (
     if (!r) return onCancel();
     setUploading(true);
     try {
-      const poster = r.poster ? await uploadFile(r.poster, 'round.jpg', { width: 320, height: 320 }) : null;
-      const media = await uploadFile(r.blob, `round.${r.ext}`, { duration: r.durationSec, width: 480, height: 480, posterId: poster?.id });
+      const poster = r.poster && !sealed ? await uploadFile(r.poster, 'round.jpg', { width: 320, height: 320 }) : null;
+      const media = sealed ? await uploadSealed(r.blob, `round.${r.ext}`, { kind: 'video', durationSec: r.durationSec, width: 480, height: 480, posterUrl: await dataUrl(r.poster) }, { quiet: true }) : await uploadFile(r.blob, `round.${r.ext}`, { duration: r.durationSec, width: 480, height: 480, posterId: poster?.id });
       onDone(media);
     } catch (e) {
       toast({ text: errorMessage(e), kind: 'error' });
@@ -239,7 +240,7 @@ export function Composer({
       const id = `${Date.now()}-${Math.random()}`;
       const preview = file.type.startsWith('image/') || file.type.startsWith('video/') ? URL.createObjectURL(file) : null;
       setAttachments((a) => [...a, { id, file, preview, progress: 0, media: null, error: null }]);
-      uploadAny(file, { onProgress: (p) => setAttachments((a) => a.map((x) => (x.id === id ? { ...x, progress: p } : x))) })
+      uploadAny(file, { sealed: chat.e2ee, onProgress: (p) => setAttachments((a) => a.map((x) => (x.id === id ? { ...x, progress: p } : x))) })
         .then((media) => setAttachments((a) => a.map((x) => (x.id === id ? { ...x, media, progress: 1 } : x))))
         .catch((e: unknown) => {
           toast({ text: errorMessage(e), kind: 'error' });
@@ -280,7 +281,7 @@ export function Composer({
     if (!r) return;
     setVoiceBusy(true);
     try {
-      const media = await uploadFile(r.blob, `voice.${r.ext}`, { as: 'audio', duration: r.durationSec, waveform: waveformToBase64(r.waveform) });
+      const media = chat.e2ee ? await uploadSealed(r.blob, `voice.${r.ext}`, { kind: 'audio', durationSec: r.durationSec, waveform: Array.from(r.waveform) }, { quiet: true }) : await uploadFile(r.blob, `voice.${r.ext}`, { as: 'audio', duration: r.durationSec, waveform: waveformToBase64(r.waveform) });
       onSubmit({ text: '', mediaIds: [media.id], media: [media], replyTo, kind: 'voice' });
     } catch (e) {
       toast({ text: errorMessage(e), kind: 'error' });
@@ -589,6 +590,7 @@ export function Composer({
       {roundOpen && (
         <RoundRecorder
           chatId={chat.id}
+          sealed={chat.e2ee}
           onCancel={() => setRoundOpen(false)}
           onDone={(media) => {
             setRoundOpen(false);

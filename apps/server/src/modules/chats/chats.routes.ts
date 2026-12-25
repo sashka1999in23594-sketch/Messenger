@@ -54,6 +54,9 @@ type PS = { Params: { id: string; scheduledId: string } };
 /** Отправка сообщений — отдельный лимит (антиспам), щедрый для живой переписки. */
 const sendLimit = { rateLimit: { max: 60, timeWindow: '1 minute' } };
 
+/** В большой группе к сообщению приложен конверт с ключом для каждого устройства */
+const SEALED_BODY = 2 * 1024 * 1024;
+
 export async function chatsRoutes(app: FastifyInstance): Promise<void> {
   const { chats, folders, invites, scheduled } = app.ctx.services;
 
@@ -162,11 +165,11 @@ export async function chatsRoutes(app: FastifyInstance): Promise<void> {
     return chats.sharedMedia(requireAuth(req).userId, req.params.id, q.cursor, q.limit);
   });
 
-  app.post<P>('/chats/:id/messages', { config: sendLimit }, async (req, reply) => {
+  app.post<P>('/chats/:id/messages', { config: sendLimit, bodyLimit: SEALED_BODY }, async (req, reply) => {
     const msg = chats.send(requireAuth(req).userId, req.params.id, parse(sendMessageSchema, req.body));
     return reply.status(201).send(msg);
   });
-  app.patch<PM>('/chats/:id/messages/:messageId', async (req) =>
+  app.patch<PM>('/chats/:id/messages/:messageId', { bodyLimit: SEALED_BODY }, async (req) =>
     chats.edit(requireAuth(req).userId, req.params.id, req.params.messageId, parse(editMessageSchema, req.body)),
   );
   app.delete<PM>('/chats/:id/messages/:messageId', async (req) => {

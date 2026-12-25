@@ -325,6 +325,8 @@ export interface MediaItem {
   name: string | null;
   /** Форма звуковой волны голосового сообщения: 0–255, до 100 значений */
   waveform: number[] | null;
+  /** Ключ зашифрованного вложения: приходит внутри сообщения, серверу неизвестен */
+  seal?: string;
 }
 
 // ─── Чаты ───────────────────────────────────────────────────────────────────
@@ -336,6 +338,7 @@ export interface MessagePreview {
   kind: Message['kind'];
   text: string | null;
   createdAt: ISODate;
+  sealed?: SealedMessage | null;
 }
 
 export interface ChatSummary {
@@ -373,6 +376,8 @@ export interface ChatSummary {
   mutedUntil: ISODate | null;
   pinnedMessage: MessagePreview | null;
   secret: SecretChatInfo | null;
+  /** Чат принимает только сообщения, зашифрованные на устройстве */
+  e2ee: boolean;
   /** Служебный чат Sunnet: нельзя удалить, писать в него нельзя */
   system: boolean;
   createdAt: ISODate;
@@ -390,6 +395,43 @@ export interface ReactionSummary {
   emoji: string;
   count: number;
   mine: boolean;
+}
+
+/** Устройство в сквозном шифровании: ключ личности неизменен, по нему проверяются подписи */
+export interface E2eeDevice {
+  deviceId: string;
+  userId: ID;
+  identityKey: string;
+  registrationId: number;
+}
+export interface E2eeBundle extends E2eeDevice {
+  signedPreKey: { keyId: number; publicKey: string; signature: string };
+  preKey: { keyId: number; publicKey: string } | null;
+}
+/** Ключ сообщения для одного устройства: 3 — первое сообщение сессии (X3DH), 1 — обычное (Double Ratchet) */
+export interface E2eeEnvelope {
+  deviceId: string;
+  type: 1 | 3;
+  body: string;
+  /** Конверт прислало другое устройство того же человека (передача истории) */
+  from?: string;
+}
+/** Сообщение, зашифрованное на устройстве отправителя (протокол Signal) */
+export interface SealedPayload {
+  v: 2;
+  ciphertext: string;
+  iv: string;
+  senderDeviceId: string;
+  /** Подпись ключом личности устройства отправителя */
+  signature: string;
+  keys: E2eeEnvelope[];
+}
+/** То же на чтение: конверты только для устройств получателя */
+export interface SealedMessage extends SealedPayload {
+  /** Публичный ключ личности устройства отправителя; сверяется с senderDeviceId (его отпечатком) */
+  senderKey: string;
+  chatId: ID;
+  senderId: ID | null;
 }
 
 export interface EncryptedPayload {
@@ -419,7 +461,12 @@ export interface Message {
   replyTo: MessagePreview | null;
   forwardedFrom: { chatId: ID | null; senderName: string } | null;
   reactions: ReactionSummary[];
+  /** Старый секретный чат (один ключ на чат) */
   encrypted: EncryptedPayload | null;
+  /** Сквозное шифрование: содержимое, которое расшифрует только устройство */
+  sealed: SealedMessage | null;
+  /** Проставляет клиент, если содержимое не открылось: ключа нет на этом устройстве, подпись неверна или данные повреждены */
+  lock?: 'no-key' | 'bad-signature' | 'broken';
   editedAt: ISODate | null;
   deletedAt: ISODate | null;
   expiresAt: ISODate | null;
@@ -573,6 +620,7 @@ export interface ScheduledMessage {
   media: MediaItem[];
   kind: MessageKind;
   silent: boolean;
+  sealed: SealedMessage | null;
   sendAt: ISODate;
   createdAt: ISODate;
 }

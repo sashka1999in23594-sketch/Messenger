@@ -1,0 +1,23 @@
+{
+  "name": "@omni/crypto",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Сквозное шифрование: протокол Signal (X3DH + Double Ratchet), подписи, шифрование файлов. Без сети и интерфейса.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@omni/shared": "0.1.0",
+    "@privacyresearch/curve25519-typescript": "^0.0.12",
+    "@privacyresearch/libsignal-protocol-typescript": "0.0.16"
+  },
+  "devDependencies": {
+    "typescript": "~5.9.3",
+    "vitest": "^5.0.5"
+  }
+}

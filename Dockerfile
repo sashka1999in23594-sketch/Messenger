@@ -6,6 +6,7 @@ FROM node:22-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY packages/shared/package.json packages/shared/
+COPY packages/crypto/package.json packages/crypto/
 COPY apps/server/package.json apps/server/
 COPY apps/web/package.json apps/web/
 RUN npm ci
@@ -20,10 +21,11 @@ ENV NODE_ENV=production \
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY packages/shared/package.json packages/shared/
+COPY packages/crypto/package.json packages/crypto/
 COPY apps/server/package.json apps/server/
 COPY apps/web/package.json apps/web/
 RUN npm ci --omit=dev -w @omni/server && npm cache clean --force
-COPY --from=build /app/packages/shared ./packages/shared
+COPY --from=build /app/packages ./packages
 COPY --from=build /app/apps/server/dist ./apps/server/dist
 COPY --from=build /app/apps/server/seed-assets ./apps/server/seed-assets
 COPY --from=build /app/apps/web/dist ./apps/web/dist

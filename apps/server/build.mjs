@@ -1,10 +1,10 @@
 // Сборка сервера в один ESM-файл (зависимости из node_modules остаются внешними,
-// а workspace-пакет @omni/shared встраивается — он поставляется исходниками TS).
+// а workspace-пакеты @omni/* встраиваются — они поставляются исходниками TS).
 import { build } from 'esbuild';
 import { readFileSync } from 'node:fs';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
-const external = Object.keys(pkg.dependencies ?? {}).filter((d) => d !== '@omni/shared');
+const external = Object.keys(pkg.dependencies ?? {}).filter((d) => !d.startsWith('@omni/'));
 
 await build({
   entryPoints: ['src/index.ts', 'src/db/seed.ts', 'src/db/migrate-cli.ts', 'src/db/maintain.ts'],
