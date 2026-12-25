@@ -6,7 +6,6 @@ import { useSession } from '../shared/stores/session';
 import { toast } from '../shared/stores/ui';
 import { confirm } from '../shared/ui/Modal';
 import { sessionEvents, startRealtime, stopRealtime } from './realtime';
-import { checkForAppUpdate } from '../shared/lib/appUpdate';
 
 const ROTATE_INTERVAL = 12 * 60 * 60_000;
 let rotation: number | undefined;
@@ -68,25 +67,20 @@ export function addAccount(): void {
   leaveSession();
 }
 
-/** Сервер недоступен или ещё просыпается (сеть/5xx/таймаут), а не «не авторизован». */
+/** Сервер не ответил (сеть/5xx/таймаут), а не «не авторизован». */
 function serverUnreachable(e: unknown): boolean {
   const s = e instanceof ApiError ? e.status : 0;
   return s === 0 || s === 408 || s >= 500;
 }
 
-/** Сколько ждём пробуждения сервера, прежде чем честно сказать «недоступен». */
-const WAKE_LIMIT_MS = 150_000;
+/** Паузы между попытками: перезапуск сервера при обновлении занимает считаные секунды. */
+const RETRY_MS = [400, 900, 1800, 3000];
 let booting = false;
 
-/**
- * Старт: пока бесплатный сервер просыпается, показываем экран пробуждения и ждём,
- * а не выкидываем на вход. Раньше ожидание было бесконечным — теперь через 2,5 мин
- * показываем экран «Сервер недоступен» с кнопкой повтора.
- */
+/** Старт: проверяем сеанс; сервер молчит дольше нескольких секунд — экран «нет связи», вход сохраняется. */
 export async function bootstrapSession(): Promise<void> {
   if (booting) return;
   booting = true;
-  const started = Date.now();
   try {
     for (let attempt = 0; ; attempt++) {
       try {
@@ -95,21 +89,15 @@ export async function bootstrapSession(): Promise<void> {
         else useSession.getState().setMe(null);
         return;
       } catch (e) {
-        if (!serverUnreachable(e)) {
-          // Понятная ошибка (не «сервер спит») — показываем вход
-          useSession.getState().setMe(null);
-          return;
-        }
-        if (e instanceof ApiError && e.status >= 500) useSession.getState().setServerSeen();
-        if (Date.now() - started > WAKE_LIMIT_MS) {
+        if (!serverUnreachable(e)) return useSession.getState().setMe(null);
+        const pause = RETRY_MS[attempt];
+        if (pause === undefined) {
           useSession.getState().setOffline();
+          // Связь вернётся — откроемся сами, без нажатий
+          window.setTimeout(() => useSession.getState().status === 'offline' && void bootstrapSession(), 5000);
           return;
         }
-        // Сервер просыпается — держим экран пробуждения и пробуем снова (с нарастающей паузой).
-        // Заодно обновляем само приложение: пусть свежая версия встанет ВО ВРЕМЯ пробуждения.
-        if (attempt === 0) void checkForAppUpdate();
-        useSession.getState().setWaking(true);
-        await new Promise((r) => setTimeout(r, Math.min(1500 + attempt * 500, 4000)));
+        await new Promise((r) => setTimeout(r, pause));
       }
     }
   } finally {
@@ -117,9 +105,9 @@ export async function bootstrapSession(): Promise<void> {
   }
 }
 
-/** Повтор с экрана «Сервер недоступен». */
+/** Повтор с экрана «Нет связи». */
 export function retryBootstrap(): void {
-  useSession.getState().setWaking(true);
+  useSession.getState().setLoading();
   void bootstrapSession();
 }
 
@@ -142,7 +130,7 @@ export async function confirmLogout(): Promise<void> {
   if (ok) await logout();
 }
 
-// Один 401 ещё не значит «выйти»: сервер мог перезапуститься или проснуться.
+// Один 401 ещё не значит «выйти»: сервер мог перезапуститься.
 // Прежде чем выходить, переспрашиваем — и выходим только если сеанс правда недействителен.
 let verifying = false;
 onUnauthorized(() => {
@@ -151,7 +139,7 @@ onUnauthorized(() => {
   void api
     .get<{ me: Me | null }>('/auth/session')
     .then(({ me }) => {
-      if (me) return; // сеанс жив — ложная тревога (например, после пробуждения сервера)
+      if (me) return; // сеанс жив — ложная тревога
       leaveSession();
       toast({ text: 'Сеанс завершён. Войдите снова', kind: 'error' });
     })

@@ -38,14 +38,15 @@ export async function registerSecurity(app: FastifyInstance): Promise<void> {
         frameAncestors: ["'none'"],
         baseUri: ["'none'"],
         formAction: ["'self'"],
-        ...(config.isProd ? { upgradeInsecureRequests: [] } : {}),
+        // Только когда сайт и правда на HTTPS: на http браузер просил бы скрипты по https и получал чёрный экран
+        ...(config.isProd && config.https ? { upgradeInsecureRequests: [] } : {}),
       },
     },
     crossOriginEmbedderPolicy: false,
     frameguard: { action: 'deny' },
     crossOriginResourcePolicy: { policy: 'same-origin' },
     referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
-    strictTransportSecurity: config.isProd ? { maxAge: 63072000, includeSubDomains: true, preload: true } : false,
+    strictTransportSecurity: config.isProd && config.https ? { maxAge: 63072000, includeSubDomains: true, preload: true } : false,
   });
 
   app.addHook('onSend', async (_req, reply) => {

@@ -1,17 +1,26 @@
-# Быстрый запуск: APP_SECRET=$(openssl rand -base64 48) docker compose up -d
-# Перед публикацией в интернет поставьте перед сервисом обратный прокси с HTTPS
-# (Caddy/Nginx/Traefik) и укажите TRUST_PROXY=1 и PUBLIC_ORIGIN=https://ваш-домен.
+# Sunnet на своём сервере. Обычно запускается скриптом deploy/setup.sh: он выпускает
+# сертификат, создаёт .env и включает автообновление. Вручную: docker compose up -d --build
+name: messenger
 services:
   omni:
     build: .
     restart: unless-stopped
+    # Наружу смотрит только Nginx: приложение слушает локальный адрес сервера
     ports:
-      - "4000:4000"
+      - "127.0.0.1:4000:4000"
+    # Почта, TURN, хранилище и другие ключи — только здесь, на сервере
+    env_file:
+      - path: .env
+        required: false
     environment:
-      APP_SECRET: ${APP_SECRET:?Задайте APP_SECRET (openssl rand -base64 48)}
+      APP_SECRET: ${APP_SECRET:?Задайте APP_SECRET в .env (openssl rand -base64 48)}
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:4000}
-      TRUST_PROXY: ${TRUST_PROXY:-0}
-      LOG_LEVEL: info
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "4000"
+      DATA_DIR: /data
     volumes:
       - omni-data:/data
     read_only: true
@@ -21,6 +30,45 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    stop_grace_period: 30s
+    logging:
+      options: { max-size: "10m", max-file: "3" }
+
+  # Ретранслятор звонков: нужен, когда собеседники за строгим NAT (мобильный интернет).
+  # Видит только зашифрованный поток DTLS-SRTP. Доступ — по временным паролям, которые
+  # сервер Sunnet подписывает TURN_SECRET.
+  turn:
+    image: coturn/coturn:4.6-alpine
+    profiles: ["turn"]
+    restart: unless-stopped
+    network_mode: host
+    command:
+      - --listening-port=3478
+      - --min-port=49160
+      - --max-port=49260
+      - --use-auth-secret
+      - --static-auth-secret=${TURN_SECRET:-}
+      - --realm=${TURN_REALM:-sunnet.space}
+      - --external-ip=${TURN_EXTERNAL_IP:-}
+      - --fingerprint
+      - --no-cli
+      - --no-tls
+      - --no-dtls
+      - --no-multicast-peers
+      - --total-quota=200
+      - --user-quota=24
+      - --stale-nonce=600
+      # Через ретранслятор нельзя достучаться до самого сервера и внутренних сетей
+      - --denied-peer-ip=0.0.0.0-0.255.255.255
+      - --denied-peer-ip=10.0.0.0-10.255.255.255
+      - --denied-peer-ip=100.64.0.0-100.127.255.255
+      - --denied-peer-ip=127.0.0.0-127.255.255.255
+      - --denied-peer-ip=169.254.0.0-169.254.255.255
+      - --denied-peer-ip=172.16.0.0-172.31.255.255
+      - --denied-peer-ip=192.168.0.0-192.168.255.255
+      - --log-file=stdout
+    logging:
+      options: { max-size: "5m", max-file: "2" }
 
 volumes:
   omni-data:

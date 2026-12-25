@@ -153,5 +153,7 @@ export interface Ctx {
   hub: RealtimeHub;
   /** Внешнее хранилище для копии базы и файлов (null — всё только на локальном диске) */
   storage: S3Storage | null;
+  /** Номер веб-сборки: меняется с каждой выкладкой, по нему приложения узнают об обновлении */
+  build: string;
   services: Services;
 }

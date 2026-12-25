@@ -93,8 +93,9 @@ async function start() {
   const hidden = process.argv.includes('--hidden') || app.getLoginItemSettings().wasOpenedAsHidden || updates.consumeHiddenMarker();
   createWindow();
   loadSite();
-  if (!hidden || (!tray && !isMac)) mainWindow.once('ready-to-show', showMainWindow);
+  if (!hidden || (!tray && !isMac)) mainWindow.once('ready-to-show', () => !reconnecting && showMainWindow());
   void startBackgroundUpdates()();
+  startSiteUpdates();
 }
 
 // ─── Окно запуска ────────────────────────────────────────────────────────────
@@ -201,36 +202,77 @@ function startBackgroundUpdates() {
   return check;
 }
 
+/**
+ * Обновление самого Sunnet на сервере. Выкладка закончилась — номер сборки в /health
+ * стал другим: окно сразу закрывается, маленькое окно обновления качает свежую
+ * версию, и Sunnet открывается уже обновлённым.
+ */
+const SITE_CHECK_MS = 20_000;
+let siteBuild = null;
+function startSiteUpdates() {
+  setInterval(async () => {
+    if (updating || checking || reconnecting || !mainWindow || mainWindow.isDestroyed()) return;
+    const build = await fetchBuild();
+    if (!build) return;
+    if (!siteBuild) siteBuild = build;
+    if (build === siteBuild || (await inCall())) return;
+    updating = true;
+    try {
+      await applySiteUpdate();
+      siteBuild = build;
+    } finally {
+      updating = false;
+    }
+  }, SITE_CHECK_MS).unref?.();
+}
+
+async function applySiteUpdate() {
+  const contents = mainWindow.webContents;
+  const visible = mainWindow.isVisible() && !mainWindow.isMinimized();
+  if (visible) {
+    mainWindow.hide();
+    openLauncher();
+    setLauncher({ phase: 'site', percent: 0 });
+  }
+  const started = Date.now();
+  // Сколько файлов новой версии уже получено — это и есть прогресс
+  const filter = { urls: [`${APP_ORIGIN}/*`] };
+  let asked = 0;
+  let got = 0;
+  const tick = () => setLauncher({ phase: 'site', percent: asked ? Math.min(99, (got / Math.max(asked, 12)) * 100) : 0 });
+  contents.session.webRequest.onSendHeaders(filter, () => void asked++);
+  contents.session.webRequest.onCompleted(filter, () => (got++, tick()));
+  await contents.session.clearCache().catch(() => {});
+  await contents.session.clearStorageData({ storages: ['serviceworkers', 'cachestorage'] }).catch(() => {});
+  await withTimeout(mainWindow.loadURL(SITE_URL, { extraHeaders: 'Cache-Control: no-cache\n' }), 60_000).catch(() => {});
+  await delay(Math.max(600, 1600 - (Date.now() - started)));
+  contents.session.webRequest.onSendHeaders(null);
+  contents.session.webRequest.onCompleted(null);
+  if (!visible) return;
+  setLauncher({ phase: 'site', percent: 100 });
+  await delay(350);
+  closeLauncher();
+  showMainWindow();
+}
+
 // ─── Сервер ──────────────────────────────────────────────────────────────────
 
-/** Одна попытка проверки — не дольше этого: зависший запрос не должен останавливать загрузку */
+/** Одна попытка проверки — не дольше этого: зависший запрос не должен ничего останавливать */
 const PROBE_TIMEOUT_MS = 8_000;
-/** Сколько ждём ответа проверки, прежде чем всё равно открыть сайт */
-const OPEN_ANYWAY_MS = 30_000;
 
-/** Сервер ответил хоть чем-то, кроме «шлюз недоступен» (502–504, пока Render будит сервер). */
-async function serverAnswers() {
-  const check = async (doFetch) => {
+/** Номер сборки сайта или null, если сервер не отвечает (идёт перезапуск, нет сети). */
+async function fetchBuild() {
+  const ask = async (doFetch) => {
     const res = await doFetch(HEALTH_URL, { cache: 'no-store' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return true;
+    return (await res.json()).build || 'unknown';
   };
   try {
     // Два сетевых стека параллельно: Chromium (net) и Node — какой ответит первым
-    return await Promise.any([withTimeout(check(net.fetch), PROBE_TIMEOUT_MS), withTimeout(check(fetch), PROBE_TIMEOUT_MS)]);
+    return await Promise.any([withTimeout(ask(net.fetch), PROBE_TIMEOUT_MS), withTimeout(ask(fetch), PROBE_TIMEOUT_MS)]);
   } catch {
-    return false;
+    return null;
   }
-}
-
-/** Ждём, пока сервер проснётся (или крайний срок — тогда загрузка сайта дождётся его сама). */
-async function waitForServer(alive) {
-  const deadline = Date.now() + OPEN_ANYWAY_MS;
-  while (alive() && Date.now() < deadline) {
-    if (await serverAnswers()) return true;
-    await delay(1500);
-  }
-  return false;
 }
 
 // ─── Главное окно ────────────────────────────────────────────────────────────
@@ -272,13 +314,13 @@ function createWindow() {
   contents.on('did-fail-load', (_event, code, description, url, isMainFrame) => {
     // -3 (ERR_ABORTED) — загрузку прервала другая навигация, это не обрыв связи.
     if (!isMainFrame || code === -3 || originOf(url) !== APP_ORIGIN) return;
-    wake();
+    void reconnect();
   });
 
-  // Сервер недоступен или ещё просыпается — вместо «Bad Gateway» экран загрузки.
+  // Сервер перезапускается — вместо «Bad Gateway» окно подключения.
   contents.on('did-navigate', (_event, url, httpCode) => {
     const serverDown = httpCode >= 502 && httpCode <= 504;
-    if (serverDown && originOf(url) === APP_ORIGIN) wake();
+    if (serverDown && originOf(url) === APP_ORIGIN) void reconnect();
   });
 
   // Страница загрузилась, но интерфейс не появился (устаревший кэш после обновления
@@ -301,7 +343,7 @@ function createWindow() {
   contents.on('render-process-gone', (_event, details) => {
     if (quitting || details.reason === 'clean-exit' || Date.now() - lastCrashAt < 30_000) return;
     lastCrashAt = Date.now();
-    wake();
+    void reconnect();
   });
 
   // Крестик прячет окно, а не закрывает Sunnet: сообщения и звонки продолжают приходить
@@ -333,24 +375,26 @@ function loadSite() {
   mainWindow.loadURL(SITE_URL, { extraHeaders: 'Cache-Control: no-cache\n' }).catch(() => {});
 }
 
-// Связь пропала посреди работы: в окне — экран загрузки с закатом, пока сервер
-// снова не ответит, затем Sunnet открывается сам.
-let waking = 0;
-function wake() {
-  if (!mainWindow || mainWindow.isDestroyed()) return;
-  const run = ++waking;
-  mainWindow
-    .loadFile(path.join(__dirname, 'loading.html'), { query: { mode: 'reconnect', night: isNight() ? '1' : '0' } })
-    .catch(() => {});
-  const alive = () => run === waking && mainWindow && !mainWindow.isDestroyed();
-  void (async () => {
-    await delay(1000);
-    await waitForServer(alive);
-    if (!alive()) return;
-    await withTimeout(mainWindow.webContents.executeJavaScript('window.sunnetReady && window.sunnetReady()'), 2000).catch(() => {});
-    await delay(650);
-    if (alive()) loadSite();
-  })();
+// Страница не открылась (нет сети или сервер перезапускается): главное окно прячется,
+// вместо него — то же маленькое окно, что и при обновлении. Связь вернулась — открываемся.
+let reconnecting = false;
+async function reconnect() {
+  if (reconnecting || quitting || !mainWindow || mainWindow.isDestroyed()) return;
+  reconnecting = true;
+  const visible = mainWindow.isVisible();
+  mainWindow.hide();
+  if (visible || !tray) {
+    if (!launcher) openLauncher();
+    setLauncher({ phase: 'connecting' });
+  }
+  let build = null;
+  while (!quitting && mainWindow && !mainWindow.isDestroyed() && !(build = await fetchBuild())) await delay(1500);
+  if (quitting || !mainWindow || mainWindow.isDestroyed()) return;
+  siteBuild = build;
+  await withTimeout(mainWindow.loadURL(SITE_URL, { extraHeaders: 'Cache-Control: no-cache\n' }), 30_000).catch(() => {});
+  reconnecting = false;
+  closeLauncher();
+  if (visible) showMainWindow();
 }
 
 function showMainWindow() {

@@ -328,6 +328,17 @@
             $('right').textContent = s.speed ? `${Math.round(p)}% · ${mb(s.speed)}/с` : `${Math.round(p)}%`;
             break;
           }
+          case 'site': {
+            const p = Math.max(0, Math.min(100, s.percent || 0));
+            setBar(p);
+            status.textContent = 'Обновление качается';
+            $('right').textContent = `${Math.round(p)}%`;
+            break;
+          }
+          case 'connecting':
+            $('bar').classList.add('is-busy');
+            status.textContent = 'Нет связи — подключаемся';
+            break;
           case 'installing':
             setBar(100);
             status.textContent = 'Устанавливаем обновление — Sunnet перезапустится сам';

@@ -51,15 +51,14 @@ function Gate() {
     void bootstrapSession();
   }, []);
   if (status === 'loading') return <SunSplash label="Загружаем…" />;
-  if (status === 'waking') return <SunSplash label="Подключение к Sunnet…" />;
   if (status === 'offline')
     return (
       <SunSplash
         offline={{
-          title: 'Сервер Sunnet не отвечает',
+          title: navigator.onLine ? 'Нет связи с Sunnet' : 'Нет интернета',
           text: navigator.onLine
-            ? 'Не удалось подключиться. Попробуйте ещё раз.'
-            : 'Нет подключения к интернету. Проверьте сеть — вход сохранён.',
+            ? 'Откроемся сами, как только связь вернётся.'
+            : 'Проверьте сеть. Вход сохранён.',
         }}
         onRetry={retryBootstrap}
       />

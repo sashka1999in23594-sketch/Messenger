@@ -7,7 +7,7 @@ const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 
 const external = Object.keys(pkg.dependencies ?? {}).filter((d) => d !== '@omni/shared');
 
 await build({
-  entryPoints: ['src/index.ts', 'src/db/seed.ts', 'src/db/migrate-cli.ts'],
+  entryPoints: ['src/index.ts', 'src/db/seed.ts', 'src/db/migrate-cli.ts', 'src/db/maintain.ts'],
   outdir: 'dist',
   outbase: 'src',
   bundle: true,

@@ -15,8 +15,8 @@ export async function callsRoutes(app: FastifyInstance): Promise<void> {
   const ice = new IceProvider(config, app.log);
   /** STUN/TURN-серверы для установки соединения (TURN — с временными учётными данными) */
   app.get('/calls/config', async (req) => {
-    requireAuth(req);
-    return { ...(await ice.get()), turnSource: ice.source };
+    const { userId } = requireAuth(req);
+    return { ...(await ice.get(userId)), turnSource: ice.source };
   });
   app.get('/calls/current', async (req) => ({ call: calls.current(requireAuth(req).userId) }));
   app.get('/calls', async (req) => {

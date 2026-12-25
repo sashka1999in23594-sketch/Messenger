@@ -21,7 +21,7 @@ interface Check {
 interface IceConfig {
   iceServers: RTCIceServer[];
   relay: boolean;
-  turnSource: 'cloudflare' | 'metered' | 'static' | null;
+  turnSource: 'own' | 'cloudflare' | 'metered' | 'static' | null;
 }
 
 /** Собираем ICE-кандидаты: по их типам видно, какие маршруты доступны. */
@@ -55,7 +55,7 @@ async function media(kind: 'audio' | 'video'): Promise<Level> {
   }
 }
 
-const TURN_NAME = { cloudflare: 'Cloudflare', metered: 'Metered', static: 'свой сервер' } as const;
+const TURN_NAME = { own: 'свой сервер', cloudflare: 'Cloudflare', metered: 'Metered', static: 'свой сервер' } as const;
 
 export function CallsSettings() {
   const ws = useRealtime((s) => s.status);

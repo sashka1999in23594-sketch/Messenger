@@ -7,7 +7,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const DEFAULT_URL = 'https://omni-w0fb.onrender.com';
+const DEFAULT_URL = 'https://www.sunnet.space';
 
 // Пропускаем только https (и http для локальной разработки), иначе null.
 function normalizeUrl(value) {

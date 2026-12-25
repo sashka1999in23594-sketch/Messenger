@@ -5,6 +5,7 @@ import rateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
 import websocket from '@fastify/websocket';
 import Fastify, { type FastifyInstance } from 'fastify';
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { API_PREFIX, WS_HEARTBEAT_MS } from '@omni/shared';
@@ -59,7 +60,13 @@ export async function buildApp(config: Config, opts: { db?: Db; storage?: S3Stor
 
   migrate(db, (m) => app.log.info(m));
   const hub = new RealtimeHub();
-  const ctx: Ctx = { config, db, hub, storage, services: createServices(db, config, hub, storage) };
+  // Имена файлов сборки содержат хэши содержимого, поэтому хэш index.html — это номер версии сайта
+  const indexFile = config.webDist ? path.join(config.webDist, 'index.html') : null;
+  const build = indexFile && existsSync(indexFile) ? createHash('sha256').update(readFileSync(indexFile)).digest('hex').slice(0, 12) : 'dev';
+  if (config.isProd && !config.https) {
+    app.log.warn(`PUBLIC_ORIGIN=${config.publicOrigin} — без HTTPS не работают вход, звонки и уведомления. Выпустите сертификат (deploy/setup.sh) и укажите https://`);
+  }
+  const ctx: Ctx = { config, db, hub, storage, build, services: createServices(db, config, hub, storage) };
   ctx.services.mail.logger = ctx.services.media.logger = {
     info: (obj: unknown, msg?: string) => app.log.info(obj, msg),
     warn: (obj: unknown, msg?: string) => app.log.warn(obj, msg),

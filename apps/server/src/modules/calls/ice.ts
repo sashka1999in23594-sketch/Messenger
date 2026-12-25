@@ -6,9 +6,10 @@
  * прячут абонентов за общим NAT, и прямое соединение невозможно — тогда поток
  * идёт через TURN (в зашифрованном виде: TURN не может его прочитать).
  *
- * Источники TURN по приоритету: Cloudflare (временные учётные данные по ключу),
+ * Источники TURN по приоритету: свой coturn (пароль на 12 часов, подписан TURN_SECRET), Cloudflare (временные учётные данные по ключу),
  * Metered (по ссылке с API-ключом), статические TURN_URLS из окружения.
  */
+import { createHmac } from 'node:crypto';
 import type { Config } from '../../config.js';
 
 export interface IceServer {
@@ -32,14 +33,22 @@ export class IceProvider {
   ) {}
 
   /** Какой TURN подключён — для страницы проверки звонков. */
-  get source(): 'cloudflare' | 'metered' | 'static' | null {
+  get source(): 'own' | 'cloudflare' | 'metered' | 'static' | null {
+    if (this.config.turn.own) return 'own';
     if (this.config.turn.cloudflare) return 'cloudflare';
     if (this.config.turn.meteredUrl) return 'metered';
     return hasTurn(this.config.iceServers) ? 'static' : null;
   }
 
-  async get(): Promise<{ iceServers: IceServer[]; relay: boolean }> {
+  async get(userId: string): Promise<{ iceServers: IceServer[]; relay: boolean }> {
     const base = this.config.iceServers;
+    const own = this.config.turn.own;
+    if (own) {
+      // Стандартная схема coturn (use-auth-secret): имя = срок:кто, пароль = HMAC-SHA1 от имени
+      const username = `${Math.floor(Date.now() / 1000) + 12 * 3600}:${userId}`;
+      const credential = createHmac('sha1', own.secret).update(username).digest('base64');
+      return { iceServers: [...base, { urls: own.urls, username, credential }], relay: true };
+    }
     if (!this.config.turn.cloudflare && !this.config.turn.meteredUrl) return { iceServers: base, relay: hasTurn(base) };
     if (this.cache && this.cache.until > Date.now()) return { iceServers: this.cache.servers, relay: true };
     this.inflight ??= this.fetchTurn().finally(() => {

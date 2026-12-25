@@ -151,6 +151,8 @@ export async function miscRoutes(app: FastifyInstance): Promise<void> {
   app.get('/health', { config: { rateLimit: false } }, async () => ({
     ok: true,
     time: new Date().toISOString(),
+    /** Номер веб-сборки — приложение для компьютера сверяет его и обновляется сразу после выкладки */
+    build: app.ctx.build,
     /** Где живут данные: «external» — с копией во внешнем хранилище, «local» — только на диске сервера */
     storage: app.ctx.storage ? 'external' : 'local',
     /** Письма с кодами: ok — готовы к отправке; off — не настроены; остальное — что исправить */

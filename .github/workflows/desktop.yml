@@ -21,7 +21,7 @@ concurrency:
 
 env:
   # Адрес сайта зашивается в приложение при сборке; можно переопределить переменной репозитория SPACEUP_URL.
-  SPACEUP_URL: ${{ vars.SPACEUP_URL || 'https://omni-w0fb.onrender.com' }}
+  SPACEUP_URL: ${{ vars.SPACEUP_URL || 'https://www.sunnet.space' }}
   # Сертификатов подписи нет: не искать их в системе.
   CSC_IDENTITY_AUTO_DISCOVERY: 'false'
 
